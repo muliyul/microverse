@@ -2,6 +2,22 @@ import {expect} from 'chai';
 import {Operators} from '../src';
 let {Crossovers, Selectors} = Operators;
 
+//Replaces Math.random with a repeating sequence. Throws when called too often, so that
+//an endless synchronous loop fails the test instead of freezing the test run.
+function withRandom(values: number[], fn: () => void) {
+    let original = Math.random;
+    let calls = 0;
+    Math.random = () => {
+        if (calls >= 1000) throw new Error('Math.random was called too many times');
+        return values[calls++ % values.length];
+    };
+    try {
+        fn();
+    } finally {
+        Math.random = original;
+    }
+}
+
 describe('Operators', function () {
     describe('Crossovers', function () {
         it('Should perform a uniform crossover', function (done) {
@@ -58,6 +74,35 @@ describe('Operators', function () {
                 done();
             })
         });
+
+        it('Should keep the chromosome length and gene positions in a double point crossover', function () {
+            for (let length of [1, 2, 3, 8]) {
+                let c1 = Array.from({length}, (_, i) => `a${i}`);
+                let c2 = Array.from({length}, (_, i) => `b${i}`);
+                for (let first of [0, .3, .6, .99]) {
+                    for (let second of [0, .3, .6, .99]) {
+                        withRandom([0, 0, first, second], () => {
+                            Crossovers.DoublePoint([c1, c2], (e, offspring) => {
+                                if (e) throw e;
+                                expect(offspring!.map(gene => gene && gene.slice(1)))
+                                    .to.deep.equal(c1.map(gene => gene.slice(1)));
+                            });
+                        });
+                    }
+                }
+            }
+        });
+
+        it('Should cross a parent with itself when no distinct parent was selected', function () {
+            let parent = [1, 2, 3];
+            let results: any[] = [];
+            withRandom([0, .5, .9], () => {
+                Crossovers.SinglePoint([parent, parent], (e, offspring) => results.push(e || offspring));
+                Crossovers.DoublePoint([parent, parent], (e, offspring) => results.push(e || offspring));
+                Crossovers.Arithmetic([parent, parent], (e, offspring) => results.push(e || offspring));
+            });
+            expect(results).to.deep.equal([[1, 2, 3], [1, 2, 3], [2, 4, 6]]);
+        });
     });
 
     describe('Selectors', function () {
@@ -87,6 +132,49 @@ describe('Operators', function () {
                 expect(parents!.length).to.equal(nParents);
                 done();
             })
+        });
+
+        describe('Roulette', function () {
+            let spin = (fitnesses: number[], randoms: number[]) => {
+                let selected: number[] = [];
+                withRandom(randoms, () => {
+                    Selectors.Roulette(randoms.length)(fitnesses.map(_fitness => ({_fitness})), (e, parents) => {
+                        if (e) throw e;
+                        selected = parents!.map(p => p._fitness);
+                    });
+                });
+                return selected;
+            };
+
+            it('Should give fitter chromosomes a larger share when fitness is negative', function () {
+                expect(spin([-4, -3, -1], [0, .2, .3, .99])).to.deep.equal([-3, -3, -1, -1]);
+            });
+
+            it('Should select evenly when every fitness is the same', function () {
+                expect(spin([0, 0], [0, .4, .6]).length).to.equal(3);
+                expect(spin([-2, -2], [0, .4, .6]).length).to.equal(3);
+            });
+
+            it('Should support the documented infinite fitness bounds', function () {
+                expect(spin([-Infinity, -3, -1], [0, .99])).to.deep.equal([-1, -1]);
+                expect(spin([1, 2, Infinity], [0, .99])).to.deep.equal([Infinity, Infinity]);
+            });
+
+            it('Should stay proportional to fitness when it is positive', function () {
+                expect(spin([1, 3], [0, .2, .3, .99])).to.deep.equal([1, 1, 3, 3]);
+            });
+        });
+
+        it('Should select by rank without changing the fitness', function () {
+            let population = [{_fitness: -500}, {_fitness: 1}, {_fitness: 1000}];
+            //Ranks 1, 2 and 3 own 1/6, 2/6 and 3/6 of the wheel
+            withRandom([.1, .2, .45, .55], () => {
+                Selectors.Rank(4)(population, (e, parents) => {
+                    if (e) throw e;
+                    expect(parents!.map(p => p._fitness)).to.deep.equal([-500, 1, 1, 1000]);
+                });
+            });
+            expect(population.map(c => c._fitness)).to.deep.equal([-500, 1, 1000]);
         });
 
         it('Should select according to Rank selection algorithm', function (done) {

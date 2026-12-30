@@ -2,6 +2,43 @@ import type { Callback } from './types';
 
 type Scored = { _fitness: number };
 
+function pickRandom<T>(items: T[]): T {
+    return items[Math.floor(Math.random() * items.length)];
+}
+
+//Selectors may return the same parent more than once, in which case there might not be a distinct second parent
+function pickParents<P>(parents: P[]): [P, P] {
+    let p1 = pickRandom(parents);
+    let others = parents.filter(p => p !== p1);
+    return [p1, others.length ? pickRandom(others) : p1];
+}
+
+function pickWeighted<T>(items: T[], weights: number[]): T {
+    let total = weights.reduce((sum, w) => sum + w, 0);
+    //Nothing to tell the items apart
+    if (!(total > 0))
+        return pickRandom(items);
+    let r = Math.random() * total;
+    let sum = 0;
+    return items[weights.findIndex(w => (sum += w) > r)];
+}
+
+function spin<T>(population: T[], weights: number[], nParents: number): T[] {
+    let parents: T[] = [];
+    for (let i = 0; i < nParents; i++)
+        parents.push(pickWeighted(population, weights));
+    return parents;
+}
+
+//Roulette needs non-negative weights, while fitness can be anywhere from -Infinity to Infinity
+function fitnessWeights(fitnesses: number[]): number[] {
+    if (fitnesses.includes(Infinity))
+        return fitnesses.map(f => f === Infinity ? 1 : 0);
+    //Negative fitness is measured from the worst finite one, positive fitness is used as is
+    let base = fitnesses.reduce((min, f) => Number.isFinite(f) && f < min ? f : min, 0);
+    return fitnesses.map(f => Number.isFinite(f) ? f - base : 0);
+}
+
 const selectors = {
     Elitism: function (nParents: number) {
         return <T>(population: T[], done: Callback<T[]>): void => {
@@ -10,30 +47,13 @@ const selectors = {
     },
     Roulette: function (nParents: number) {
         return function <T extends Scored>(population: T[], done: Callback<T[]>): void {
-            let totFit = population.reduce((prev, c) => prev + c._fitness, 0);
-            let parents: T[] = [];
-            for (let i = 0; i < nParents; i++) {
-                let sum = 0;
-                let rFit = Math.random() * totFit;
-                for (let j = 0; j < population.length; j++) {
-                    sum += population[j]._fitness;
-                    if (sum > rFit) {
-                        parents.push(population[j]);
-                        //population = population.splice(j, 1);
-                        break;
-                    }
-                }
-            }
-            done(null, parents);
+            done(null, spin(population, fitnessWeights(population.map(c => c._fitness)), nParents));
         }
     },
     Rank: function (nParents: number) {
         return function <T extends Scored>(population: T[], done: Callback<T[]>): void {
-            for (let i = 0; i < population.length; i++) {
-                population[i]._fitness = i + 1;
-            }
-
-            selectors.Roulette(nParents)(population, done);
+            //The population is sorted by fitness, so the position is the rank
+            done(null, spin(population, population.map((_, i) => i + 1), nParents));
         };
     }
 };
@@ -43,11 +63,7 @@ const crossovers = {
         try {
             let dnaLength = parents[0].length;
             //Select 2 distinct parents at random
-            let p1 = parents[Math.floor(Math.random() * parents.length)];
-            let p2;
-            do {
-                p2 = parents[Math.floor(Math.random() * parents.length)];
-            } while (p1 === p2);
+            let [p1, p2] = pickParents(parents);
             let dna: G[] = [];
             let singlePoint = Math.floor(Math.random() * dnaLength);
             for (let i = 0; i < singlePoint; i++) {
@@ -65,14 +81,10 @@ const crossovers = {
         try {
             let dnaLength = parents[0].length;
             //Select 2 distinct parents at random
-            let p1 = parents[Math.floor(Math.random() * parents.length)];
-            let p2;
-            do {
-                p2 = parents[Math.floor(Math.random() * parents.length)];
-            } while (p1 === p2);
+            let [p1, p2] = pickParents(parents);
             let dna: G[] = [];
-            let firstPoint = Math.floor(Math.random() * (dnaLength - 2));
-            let secondPoint = Math.floor(Math.random() * (dnaLength - firstPoint + 1));
+            let firstPoint = Math.floor(Math.random() * Math.max(0, dnaLength - 2));
+            let secondPoint = firstPoint + Math.floor(Math.random() * (dnaLength - firstPoint + 1));
             for (let i = 0; i < firstPoint; i++) {
                 dna.push(p1[i]);
             }
@@ -103,11 +115,7 @@ const crossovers = {
     Arithmetic: function (parents: number[][], done: Callback<number[]>): void {
         try {
             //Select 2 distinct parents at random
-            let p1 = parents[Math.floor(Math.random() * parents.length)];
-            let p2;
-            do {
-                p2 = parents[Math.floor(Math.random() * parents.length)];
-            } while (p1 === p2);
+            let [p1, p2] = pickParents(parents);
 
             let dna = p1.map((x, i) => {
                 return p2[i] ? x + p2[i] : x;

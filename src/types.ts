@@ -64,6 +64,7 @@ export interface GenerationInfo<G = any> {
 export interface RunInfo<G = any> {
     /** The initial chromosome followed by the leader of each generation. */
     leaders: Chromosome<G>[];
+    /** The fittest chromosome found across all generations. */
     solution: EvaluatedChromosome<G>;
 }
 

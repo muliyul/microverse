@@ -66,6 +66,7 @@ export class Algorithm<G = any> extends Readable {
     protected _generation: number;
     protected _memo: Chromosome<G>[];
     protected _currentLeader: Chromosome<G>;
+    protected _best: Chromosome<G>;
 
     constructor(opts: AlgorithmOptions<G>) {
         verifyOptions(opts);
@@ -84,6 +85,7 @@ export class Algorithm<G = any> extends Readable {
         this._generation = 0;
         this._memo = [this._population[0]];
         this._currentLeader = this._population[0];
+        this._best = this._population[0];
     }
 
     _read(_size: number): void {
@@ -100,7 +102,7 @@ export class Algorithm<G = any> extends Readable {
         return runAsync(() => this.generator(), iterations).then(() => {
             const info: RunInfo<G> = {
                 leaders: this._memo,
-                solution: this._currentLeader as EvaluatedChromosome<G>
+                solution: this._best as EvaluatedChromosome<G>
             };
             this.emit('end', info);
             return info;
@@ -110,6 +112,7 @@ export class Algorithm<G = any> extends Readable {
     *generator(): Generator<Bluebird<GenerationInfo<G>>, void, unknown> {
         this._generation = 0;
         this._currentLeader = this._population[0];
+        this._best = this._population[0];
         this._memo = [this._population[0]];
 
         //This is to allow asynchronous generations in a synchronous pattern
@@ -140,6 +143,9 @@ export class Algorithm<G = any> extends Readable {
                 const leader = sortedPopulation[sortedPopulation.length - 1];
                 this._currentLeader = leader;
                 this._memo.push(leader);
+                //On a tie the latest leader wins. The initial best has no fitness yet and is always replaced
+                if (!(leader._fitness < this._best._fitness!))
+                    this._best = leader;
                 this._population = sortedPopulation;
                 this.emit('evaluation', {
                     leader,
@@ -158,7 +164,7 @@ export class Algorithm<G = any> extends Readable {
                         this.emit('crossover', { parents, offspring });
                         return asyncPromises.nextTickPromise(this._mutator, offspring)
                             .then(mutatedOffspring => mutatedOffspring ? mutatedOffspring : offspring);
-                    }).then(offspring => done(null, offspring));
+                    }).then(offspring => done(null, offspring), done);
                 }).then(offsprings => {
                     if (this._steadyState) {
                         //Remove the worst individuals from the population
