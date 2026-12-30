@@ -14,7 +14,6 @@ namespace microverse {
     export type Algorithm<G = any> = AlgorithmClass<G>;
     export type AlgorithmEvents<G = any> = types.AlgorithmEvents<G>;
     export type AlgorithmOptions<G = any> = types.AlgorithmOptions<G>;
-    export type Callback<T> = types.Callback<T>;
     export type Chromosome<G = any> = types.Chromosome<G>;
     export type Crossover<G = any> = types.Crossover<G>;
     export type CrossoverInfo<G = any> = types.CrossoverInfo<G>;

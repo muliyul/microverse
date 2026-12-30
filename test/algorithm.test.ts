@@ -1,7 +1,7 @@
 import {pipeline, Writable} from 'stream';
 import {promisify} from 'util';
 import {describe, expect, it} from 'vitest';
-import {Algorithm, Operators, type AlgorithmOptions, type Callback, type GenerationInfo} from '../src';
+import {Algorithm, Operators, type AlgorithmOptions, type GenerationInfo} from '../src';
 import {StringOptimizer} from '../example';
 
 let {Crossovers, Selectors} = Operators;
@@ -11,7 +11,7 @@ function createAlgorithm(opts: Partial<AlgorithmOptions<number>> = {}) {
         population: [[1], [2], [3], [4]],
         crossover: Crossovers.Uniform,
         selector: Selectors.Elitism(2),
-        fitnessFn: (c, done) => done(null, c[0]),
+        fitnessFn: c => c[0],
         ...opts
     });
 }
@@ -23,9 +23,10 @@ describe('Algorithm', function () {
                 population: [],
                 crossover: Crossovers.Uniform,
                 selector: Selectors.Elitism(2),
-                mutator: function (c, done) {
+                mutator: function () {
                 },
-                fitnessFn: function (c) {
+                fitnessFn: function () {
+                    return 0;
                 }
             })
         }).toThrow(Error);
@@ -35,9 +36,10 @@ describe('Algorithm', function () {
             new Algorithm({
                 population: [[1, 2, 3]],
                 selector: Selectors.Elitism(2),
-                mutator: function (c, done) {
+                mutator: function () {
                 },
-                fitnessFn: function (c) {
+                fitnessFn: function () {
+                    return 0;
                 }
             })
         }).toThrow(Error);
@@ -47,9 +49,10 @@ describe('Algorithm', function () {
                 population: [[1, 2, 3]],
                 crossover: Crossovers.Uniform,
                 selector: Selectors.Elitism(2),
-                mutator: function (c, done) {
+                mutator: function () {
                 },
-                fitnessFn: function (c) {
+                fitnessFn: function () {
+                    return 0;
                 }
             })
         }).toThrow(Error);
@@ -59,7 +62,8 @@ describe('Algorithm', function () {
                 population: [[1, 2, 3]],
                 crossover: Crossovers.Uniform,
                 selector: Selectors.Elitism(2),
-                fitnessFn: function (c) {
+                fitnessFn: function () {
+                    return 0;
                 }
             })
         }).toThrow(Error);
@@ -70,7 +74,7 @@ describe('Algorithm', function () {
                 population: [[1, 2, 3]],
                 crossover: Crossovers.Uniform,
                 selector: Selectors.Elitism(2),
-                mutator: function (c, done) {
+                mutator: function () {
                 }
             })
         }).toThrow(Error);
@@ -109,7 +113,7 @@ describe('Algorithm', function () {
             population: [[1, 2], [2, 3], [3, 4]],
             crossover: Crossovers.Uniform,
             selector: Selectors.Elitism(2),
-            fitnessFn: (c, done) => done(null, c[0])
+            fitnessFn: c => c[0]
         }).run(3).then(info => {
             expect(info.solution._fitness).toBe(3);
         });
@@ -120,8 +124,8 @@ describe('Algorithm', function () {
             population: [[1], [2], [3], [4]],
             crossover: Crossovers.Uniform,
             selector: Selectors.Elitism(2),
-            fitnessFn: (c, done) => done(null, c[0]),
-            [operator]: (_: unknown, done: Callback<number[]>) => done(new Error('boom'))
+            fitnessFn: c => c[0],
+            [operator]: () => Promise.reject(new Error('boom'))
         });
 
         it(`Should reject when the ${operator} fails`, function () {
@@ -155,7 +159,7 @@ describe('Algorithm', function () {
 
     it('Should reject a failed run even when there is an error listener', function () {
         let emitted: Error[] = [];
-        let alg = createAlgorithm({fitnessFn: (_, done) => done(new Error('boom'))});
+        let alg = createAlgorithm({fitnessFn: () => Promise.reject(new Error('boom'))});
         alg.on('error', e => emitted.push(e));
         return alg.run(1).then(
             () => { throw new Error('Expected run to reject'); },
@@ -342,7 +346,10 @@ describe('Algorithm', function () {
             await again;
 
             let fail = true;
-            let failing = createAlgorithm({fitnessFn: (c, done) => fail ? done(new Error('boom')) : done(null, c[0])});
+            let failing = createAlgorithm({fitnessFn: async c => {
+                if (fail) throw new Error('boom');
+                return c[0];
+            }});
             await expect(failing.run(1)).rejects.toThrow('boom');
             fail = false;
             expect((await failing.run(1)).solution._fitness).toBe(4);
@@ -370,7 +377,7 @@ describe('Algorithm', function () {
         let {solution} = await createAlgorithm({
             population: scored,
             lazyEval: true,
-            fitnessFn: (c, done) => done(null, -c[0])
+            fitnessFn: c => -c[0]
         }).run(1);
         expect([...solution]).toEqual([1]);
         expect(solution._fitness).toBe(-1);
@@ -381,9 +388,9 @@ describe('Algorithm', function () {
         let evaluated = 0;
         let alg = createAlgorithm({
             lazyEval: true,
-            fitnessFn: (c, done) => {
+            fitnessFn: c => {
                 evaluated++;
-                done(null, c[0]);
+                return c[0];
             }
         });
         await alg.run(1);
@@ -416,12 +423,34 @@ describe('Algorithm', function () {
         });
     });
 
+    it('Should accept operators that return promises', async function () {
+        let later = <T>(result: T) => new Promise<T>(resolve => setTimeout(resolve, 1, result));
+        let alg = createAlgorithm({
+            fitnessFn: c => later(c[0]),
+            selector: population => later(population.slice(-2)),
+            crossover: () => later([7]),
+            mutator: async c => {
+                await later(null);
+                return [c[0] + 1];
+            }
+        });
+        let {leaders} = await alg.run(2);
+        expect(leaders.map(c => c[0])).toEqual([1, 4, 8]);
+    });
+
+    it('Should keep the offspring when the mutator returns nothing', async function () {
+        for (let nothing of [undefined, null, false] as const) {
+            let alg = createAlgorithm({crossover: () => [7], mutator: () => nothing});
+            expect((await alg.run(2)).solution[0]).toBe(7);
+        }
+    });
+
     it('Should call fitnessFn as a method of the algorithm', async function () {
         let contexts = new Set<unknown>();
         let alg = createAlgorithm({
-            fitnessFn: function (this: unknown, c, done) {
+            fitnessFn: function (this: unknown, c) {
                 contexts.add(this);
-                done(null, c[0]);
+                return c[0];
             }
         });
         await alg.run(1);

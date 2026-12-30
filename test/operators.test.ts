@@ -14,208 +14,175 @@ function sequence(values: number[]): Random {
 
 describe('Operators', function () {
     describe('Crossovers', function () {
-        it('Should perform a uniform crossover', () => new Promise<void>((resolve, reject) => {
+        it('Should perform a uniform crossover', async function () {
             let c1 = [1, 2, 3];
             let c2 = [4, 5, 6];
             let c3 = [7, 8, 9];
 
-            Crossovers.Uniform([c1, c2, c3], (e, offspring) => {
-                if (e) return reject(e);
-                let allPossibilities = c1.concat(c2).concat(c3);
-                expect(offspring!.length).toBe(c1.length);
-                for (let i = 0; i < offspring!.length; i++)
-                    expect(allPossibilities).toContain(offspring![i]);
-                resolve();
-            })
-        }));
+            let offspring = await Crossovers.Uniform([c1, c2, c3]);
+            let allPossibilities = c1.concat(c2).concat(c3);
+            expect(offspring.length).toBe(c1.length);
+            for (let i = 0; i < offspring.length; i++)
+                expect(allPossibilities).toContain(offspring[i]);
+        });
 
-        it('Should perform a single point crossover', () => new Promise<void>((resolve, reject) => {
+        it('Should perform a single point crossover', async function () {
             let c1 = [1, 2, 3];
             let c2 = [4, 5, 6];
 
-            Crossovers.SinglePoint([c1, c2], (e, offspring) => {
-                if (e) return reject(e);
-                let allPossibilities = c1.concat(c2);
-                expect(offspring!.length).toBe(c1.length);
-                for (let i = 0; i < offspring!.length; i++)
-                    expect(allPossibilities).toContain(offspring![i]);
-                resolve();
-            })
-        }));
+            let offspring = await Crossovers.SinglePoint([c1, c2]);
+            let allPossibilities = c1.concat(c2);
+            expect(offspring.length).toBe(c1.length);
+            for (let i = 0; i < offspring.length; i++)
+                expect(allPossibilities).toContain(offspring[i]);
+        });
 
-        it('Should perform a double point crossover', () => new Promise<void>((resolve, reject) => {
+        it('Should perform a double point crossover', async function () {
             let c1 = [1, 2, 3];
             let c2 = [4, 5, 6];
 
-            Crossovers.DoublePoint([c1, c2], (e, offspring) => {
-                if (e) return reject(e);
-                let allPossibilities = c1.concat(c2);
-                expect(offspring!.length).toBe(c1.length);
-                for (let i = 0; i < offspring!.length; i++)
-                    expect(allPossibilities).toContain(offspring![i]);
-                resolve();
-            })
-        }));
-        it('Should perform an arithmetic crossover', () => new Promise<void>((resolve, reject) => {
+            let offspring = await Crossovers.DoublePoint([c1, c2]);
+            let allPossibilities = c1.concat(c2);
+            expect(offspring.length).toBe(c1.length);
+            for (let i = 0; i < offspring.length; i++)
+                expect(allPossibilities).toContain(offspring[i]);
+        });
+        it('Should perform an arithmetic crossover', async function () {
             let c1 = [1, 2, 3];
             let c2 = [4, 5, 6];
-            Crossovers.Arithmetic([c1, c2], (e, offspring) => {
-                if (e) return reject(e);
-                expect(offspring!.length).toBe(c1.length);
-                for (let i = 0; i < offspring!.length; i++) {
-                    expect(c1[i] + c2[i]).toBe(offspring![i]);
-                }
-                resolve();
-            })
-        }));
+            let offspring = await Crossovers.Arithmetic([c1, c2]);
+            expect(offspring.length).toBe(c1.length);
+            for (let i = 0; i < offspring.length; i++) {
+                expect(c1[i] + c2[i]).toBe(offspring[i]);
+            }
+        });
 
-        it('Should keep the chromosome length and gene positions in a double point crossover', function () {
+        it('Should keep the chromosome length and gene positions in a double point crossover', async function () {
             for (let length of [1, 2, 3, 8]) {
                 let c1 = Array.from({length}, (_, i) => `a${i}`);
                 let c2 = Array.from({length}, (_, i) => `b${i}`);
                 for (let first of [0, .3, .6, .99]) {
                     for (let second of [0, .3, .6, .99]) {
                         let random = sequence([0, 0, first, second]);
-                        Crossovers.DoublePoint([c1, c2], (e, offspring) => {
-                            if (e) throw e;
-                            expect(offspring!.map(gene => gene && gene.slice(1)))
-                                .toEqual(c1.map(gene => gene.slice(1)));
-                        }, random);
+                        let offspring = await Crossovers.DoublePoint([c1, c2], random);
+                        expect(offspring.map(gene => gene && gene.slice(1)))
+                            .toEqual(c1.map(gene => gene.slice(1)));
                     }
                 }
             }
         });
 
-        it('Should only use existing genes when parents have different lengths', function () {
+        it('Should only use existing genes when parents have different lengths', async function () {
             let long = [1, 2, 3, 4, 5];
             let short = [6, 7];
             for (let name of ['Uniform', 'SinglePoint', 'DoublePoint'] as const) {
                 for (let parents of [[long, short], [short, long]]) {
                     for (let i = 0; i < 100; i++) {
-                        Crossovers[name](parents, (e, offspring) => {
-                            if (e) throw e;
-                            expect(offspring, name).not.toContain(undefined);
-                            expect([long.length, short.length], name).toContain(offspring!.length);
-                        });
+                        let offspring = await Crossovers[name](parents);
+                        expect(offspring, name).not.toContain(undefined);
+                        expect([long.length, short.length], name).toContain(offspring.length);
                     }
                 }
             }
         });
 
-        it('Should create shorter and longer offspring from existing genes in a variable crossover', function () {
-            let vary = (length: number, parents: string[][]) => {
-                let result: string[] = [];
-                //The first random number decides the length, the rest pick the parents
-                let random = sequence([length, 0, .99]);
-                Crossovers.Variable(parents, (e, offspring) => {
-                    if (e) throw e;
-                    result = offspring!;
-                }, random);
-                return result;
-            };
+        it('Should create shorter and longer offspring from existing genes in a variable crossover', async function () {
+            //The first random number decides the length, the rest pick the parents
+            let vary = (length: number, parents: string[][]) =>
+                Crossovers.Variable(parents, sequence([length, 0, .99]));
             let parents = [['a', 'b', 'c'], ['x', 'y', 'z']];
-            expect(vary(0, parents)).toHaveLength(1);
-            expect(vary(.5, parents)).toHaveLength(3);
-            expect(vary(.99, parents)).toHaveLength(5);
+            expect(await vary(0, parents)).toHaveLength(1);
+            expect(await vary(.5, parents)).toHaveLength(3);
+            expect(await vary(.99, parents)).toHaveLength(5);
             for (let length of [0, .5, .99]) {
-                expect(vary(length, parents)).not.toContain(undefined);
-                expect(vary(length, [['a', 'b', 'c'], ['x']])).not.toContain(undefined);
+                expect(await vary(length, parents)).not.toContain(undefined);
+                expect(await vary(length, [['a', 'b', 'c'], ['x']])).not.toContain(undefined);
             }
         });
 
-        it('Should cross a parent with itself when no distinct parent was selected', function () {
+        it('Should cross a parent with itself when no distinct parent was selected', async function () {
             let parent = [1, 2, 3];
-            let results: any[] = [];
             let random = sequence([0, .5, .9]);
-            Crossovers.SinglePoint([parent, parent], (e, offspring) => results.push(e || offspring), random);
-            Crossovers.DoublePoint([parent, parent], (e, offspring) => results.push(e || offspring), random);
-            Crossovers.Arithmetic([parent, parent], (e, offspring) => results.push(e || offspring), random);
-            expect(results).toEqual([[1, 2, 3], [1, 2, 3], [2, 4, 6]]);
+            expect(await Crossovers.SinglePoint([parent, parent], random)).toEqual([1, 2, 3]);
+            expect(await Crossovers.DoublePoint([parent, parent], random)).toEqual([1, 2, 3]);
+            expect(await Crossovers.Arithmetic([parent, parent], random)).toEqual([2, 4, 6]);
         });
     });
 
+    it('Should reject when a built-in operator throws', async function () {
+        let random = () => { throw new Error('boom'); };
+        for (let crossover of Object.values(Crossovers))
+            await expect(crossover([[1, 2], [3, 4]], random)).rejects.toThrow('boom');
+        await expect(Selectors.Rank(1)([{_fitness: 1}], random)).rejects.toThrow('boom');
+    });
+
     describe('Selectors', function () {
-        it('Should select based on pure fitness score', () => new Promise<void>((resolve, reject) => {
+        it('Should select based on pure fitness score', async function () {
             let population: number[][] = [];
             for (let i = 0; i < 5; i++) {
                 let x = [1, 2, 3];
                 population.push(x);
             }
             let potentialParents = population.slice(-2);
-            Selectors.Elitism(2)(population, (e, parents) => {
-                if (e) return reject(e);
-                expect(parents).toEqual(potentialParents);
-                resolve();
-            })
-        }));
+            let parents = await Selectors.Elitism(2)(population);
+            expect(parents).toEqual(potentialParents);
+        });
 
-        it('Should select according to Roulette Wheel selection algorithm', () => new Promise<void>((resolve, reject) => {
+        it('Should select according to Roulette Wheel selection algorithm', async function () {
             let population: (number[] & {_fitness: number})[] = [];
             for (let i = 0; i < 5; i++) {
                 let x = Object.assign([1, 2, 3], {_fitness: i});
                 population.push(x);
             }
             let nParents = 2;
-            Selectors.Roulette(nParents)(population, (e, parents) => {
-                if (e) return reject(e);
-                expect(parents!.length).toBe(nParents);
-                resolve();
-            })
-        }));
+            let parents = await Selectors.Roulette(nParents)(population);
+            expect(parents.length).toBe(nParents);
+        });
 
         describe('Roulette', function () {
-            let spin = (fitnesses: number[], randoms: number[]) => {
-                let selected: number[] = [];
-                let random = sequence(randoms);
-                Selectors.Roulette(randoms.length)(fitnesses.map(_fitness => ({_fitness})), (e, parents) => {
-                    if (e) throw e;
-                    selected = parents!.map(p => p._fitness);
-                }, random);
-                return selected;
+            let spin = async (fitnesses: number[], randoms: number[]) => {
+                let population = fitnesses.map(_fitness => ({_fitness}));
+                let parents = await Selectors.Roulette(randoms.length)(population, sequence(randoms));
+                return parents.map(p => p._fitness);
             };
 
-            it('Should give fitter chromosomes a larger share when fitness is negative', function () {
-                expect(spin([-4, -3, -1], [0, .2, .3, .99])).toEqual([-3, -3, -1, -1]);
+            it('Should give fitter chromosomes a larger share when fitness is negative', async function () {
+                expect(await spin([-4, -3, -1], [0, .2, .3, .99])).toEqual([-3, -3, -1, -1]);
             });
 
-            it('Should select evenly when every fitness is the same', function () {
-                expect(spin([0, 0], [0, .4, .6]).length).toBe(3);
-                expect(spin([-2, -2], [0, .4, .6]).length).toBe(3);
+            it('Should select evenly when every fitness is the same', async function () {
+                expect((await spin([0, 0], [0, .4, .6])).length).toBe(3);
+                expect((await spin([-2, -2], [0, .4, .6])).length).toBe(3);
             });
 
-            it('Should support the documented infinite fitness bounds', function () {
-                expect(spin([-Infinity, -3, -1], [0, .99])).toEqual([-1, -1]);
-                expect(spin([1, 2, Infinity], [0, .99])).toEqual([Infinity, Infinity]);
+            it('Should support the documented infinite fitness bounds', async function () {
+                expect(await spin([-Infinity, -3, -1], [0, .99])).toEqual([-1, -1]);
+                expect(await spin([1, 2, Infinity], [0, .99])).toEqual([Infinity, Infinity]);
             });
 
-            it('Should stay proportional to fitness when it is positive', function () {
-                expect(spin([1, 3], [0, .2, .3, .99])).toEqual([1, 1, 3, 3]);
+            it('Should stay proportional to fitness when it is positive', async function () {
+                expect(await spin([1, 3], [0, .2, .3, .99])).toEqual([1, 1, 3, 3]);
             });
         });
 
-        it('Should select by rank without changing the fitness', function () {
+        it('Should select by rank without changing the fitness', async function () {
             let population = [{_fitness: -500}, {_fitness: 1}, {_fitness: 1000}];
             //Ranks 1, 2 and 3 own 1/6, 2/6 and 3/6 of the wheel
             let random = sequence([.1, .2, .45, .55]);
-            Selectors.Rank(4)(population, (e, parents) => {
-                if (e) throw e;
-                expect(parents!.map(p => p._fitness)).toEqual([-500, 1, 1, 1000]);
-            }, random);
+            let parents = await Selectors.Rank(4)(population, random);
+            expect(parents.map(p => p._fitness)).toEqual([-500, 1, 1, 1000]);
             expect(population.map(c => c._fitness)).toEqual([-500, 1, 1000]);
         });
 
-        it('Should select according to Rank selection algorithm', () => new Promise<void>((resolve, reject) => {
+        it('Should select according to Rank selection algorithm', async function () {
             let population: (number[] & {_fitness: number})[] = [];
             for (let i = 0; i < 5; i++) {
                 let x = Object.assign([1, 2, 3], {_fitness: i});
                 population.push(x);
             }
             let nParents = 2;
-            Selectors.Rank(nParents)(population, (e, parents) => {
-                if (e) return reject(e);
-                expect(parents!.length).toBe(nParents);
-                resolve();
-            });
-        }));
+            let parents = await Selectors.Rank(nParents)(population);
+            expect(parents.length).toBe(nParents);
+        });
     });
 });

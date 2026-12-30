@@ -9,7 +9,7 @@ function createEvolution(opts: Partial<AlgorithmOptions<number>> = {}, report?: 
         population: [[1], [2], [3], [4]],
         crossover: Crossovers.Uniform,
         selector: Selectors.Elitism(2),
-        fitnessFn: (c, done) => done(null, c[0]),
+        fitnessFn: c => c[0],
         ...opts
     }, report);
 }
@@ -43,7 +43,7 @@ describe('Evolution', function () {
     it('Should return the best solution found, even if later generations are worse', async function () {
         let evolution = createEvolution({
             //Keeps only the worst chromosomes
-            selector: (population, done) => done(null, population.slice(0, 2))
+            selector: population => population.slice(0, 2)
         });
         let {leaders, solution} = await evolve(evolution, 3);
         expect(leaders[1]._fitness).toBe(4);
@@ -60,7 +60,7 @@ describe('Evolution', function () {
                 population.splice(position, 0, [9]);
                 let evolution = createEvolution({
                     population,
-                    fitnessFn: (c, done) => done(null, c[0] === 9 ? invalid : c[0])
+                    fitnessFn: c => c[0] === 9 ? invalid as number : c[0]
                 }, (event, info) => {
                     if (event === 'evaluation')
                         order = (info as EvaluationInfo<number>).population.map(c => c[0]);
@@ -90,7 +90,7 @@ describe('Evolution', function () {
         let evaluated: number[][] = [];
         let evolution = createEvolution({
             steadyState: true,
-            crossover: (_parents, done) => done(null, [7])
+            crossover: () => [7]
         }, (event, info) => {
             if (event === 'evaluation')
                 evaluated = (info as EvaluationInfo<number>).population;
@@ -104,7 +104,7 @@ describe('Evolution', function () {
         for (let invalid of [NaN, undefined]) {
             let generation = 0;
             let evolution = createEvolution({
-                fitnessFn: (c, done) => done(null, generation ? invalid : c[0])
+                fitnessFn: c => generation ? invalid as number : c[0]
             }, event => {
                 if (event === 'generation') generation++;
             });
@@ -117,7 +117,7 @@ describe('Evolution', function () {
     it('Should record the fitness each leader had when it led', async function () {
         let generation = 0;
         let evolution = createEvolution({
-            fitnessFn: (_, done) => done(null, 10 - generation)
+            fitnessFn: () => 10 - generation
         }, event => {
             if (event === 'generation') generation++;
         });
@@ -130,10 +130,10 @@ describe('Evolution', function () {
         for (let lazyEval of [false, true]) {
             let evolution = createEvolution({
                 lazyEval,
-                crossover: (parents, done) => done(null, parents[1]),
-                mutator: (c, done) => {
+                crossover: parents => parents[1],
+                mutator: c => {
                     c[0] = 0;
-                    done(null, c);
+                    return c;
                 }
             });
             let {solution} = await evolve(evolution, 2);

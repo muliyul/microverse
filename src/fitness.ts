@@ -1,4 +1,3 @@
-import { call } from './call';
 import type { Chromosome, EvaluatedChromosome, FitnessFn } from './types';
 
 type Scored = { _fitness?: number };
@@ -21,7 +20,7 @@ export async function evaluate<G>(
     lazyEval?: boolean
 ): Promise<EvaluatedChromosome<G>[]> {
     await Promise.all(population.filter(c => !lazyEval || !c._evaluated).map(async c => {
-        c._fitness = await call<number>(done => fitnessFn(c, done));
+        c._fitness = await fitnessFn(c);
         c._evaluated = true;
     }));
     return (population as EvaluatedChromosome<G>[]).slice().sort(byFitness);

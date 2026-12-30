@@ -25,8 +25,8 @@ describe('Random', function () {
                 random,
                 selector: Selectors[selector](4),
                 crossover: Crossovers[crossover],
-                mutator: (c, done, random) => done(null, c.map(gene => random() < .1 ? random() : gene)),
-                fitnessFn: (c, done) => done(null, c.reduce((sum, gene) => sum + gene, 0))
+                mutator: (c, random) => c.map(gene => random() < .1 ? random() : gene),
+                fitnessFn: c => c.reduce((sum, gene) => sum + gene, 0)
             });
             alg.on('generation', info => history.push(info.population.map(c => [...c])));
             return alg.run(5).then(() => history);

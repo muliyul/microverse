@@ -12,6 +12,8 @@ microverse is a tiny library for quickly prototyping genetic algorithms. current
 Type definitions are included. In CommonJS use `let {Algorithm, Operators} = require('microverse');`
 
 ##### Breaking Changes (unreleased):
+* The selector, crossover, mutator and fitnessFn no longer take a `done` callback. Return the result or a promise for it, and throw (or reject) to fail. `random` takes the place of `done` as the second argument: `(chromosome, done, random) => done(null, result)` becomes `(chromosome, random) => result`. Take care with mutators in plain JavaScript: one that still calls `done` without returning anything does not fail, its result is ignored.
+* The built-in selectors and crossovers return promises, and the `Callback` type is gone.
 * `run(n)` runs exactly `n` generations (used to be `n + 2`), and `run(0)` runs none (used to run indefinitely).
 * `run()` rejects on failure even if there is an `error` listener (used to resolve with `true`).
 * bluebird is gone: `run()` and `generator()` use native promises, so bluebird methods like `.tap()` are not available on them, and the global `Promise` is no longer replaced. A failed `run()` that nobody handles (with `catch` or an `error` listener) crashes the process, like any unhandled rejection in node.
@@ -51,7 +53,7 @@ Type definitions are included. In CommonJS use `let {Algorithm, Operators} = req
         selector: Selectors.Elitism(2),
         crossover: Crossovers.Uniform,
         //Find the chromosome with the largest sum
-        fitnessFn: (chromosome, done) => done(null, chromosome.reduce((sum, gene) => sum + gene, 0)),
+        fitnessFn: chromosome => chromosome.reduce((sum, gene) => sum + gene, 0),
         stopCriteria: leader => leader._fitness > 2.5
     };
     let alg = new Algorithm(opts);
@@ -86,12 +88,14 @@ Instead of piping, you can iterate over the generations:
 ```
 
 ##### Options:
+The crossover, selector, mutator and fitnessFn may return their result directly or as a promise (so they can be `async`). Throwing or rejecting fails the run.
+
 * lazyEval: `Boolean` (optional, default: `false`) - will evaluate each solution only once.
 * population: `Array` (required) - an array of chromosomes.
-* crossover: `function (parents, done, random)` (required) - errback accepts the offspring created.
-* selector: `function (population, done, random)` (required) - errback accepts the selected parents from the population created.
-* mutator: `function (chromosome, done, random)` (optional, default: `(chromosome, done) => done()`). errback accepts the mutated chromosome (falsely for unchanged).
-* fitnessFn: `function (chromosome, done)` (required) - errback accepts the fitness value for this chromosome. Lowest fitness `-Infinity`, highest fitness `Infinity`. To reverse this effect (in case of Error measurements like RMS) just prepend the negative sign `done(null, -fitness)`. A missing or `NaN` fitness counts as the worst.
+* crossover: `function (parents, random)` (required) - returns the offspring created.
+* selector: `function (population, random)` (required) - returns the parents selected from the population, which is sorted from the worst to the best.
+* mutator: `function (chromosome, random)` (optional, default: none) - returns the mutated chromosome, or nothing to keep the one it was given (which may be modified in place).
+* fitnessFn: `function (chromosome)` (required) - returns the fitness value for this chromosome. Lowest fitness `-Infinity`, highest fitness `Infinity`. To reverse this effect (in case of Error measurements like RMS) just prepend the negative sign `return -fitness`. A missing or `NaN` fitness counts as the worst.
 * stopCriteria: `function (leader, population)` (optional, default: `(leader, population) => false`) - A synchronous stop criteria to evaluate for each generation (truthy or falsely).
 * steadyState: (optional, default: `false`) - will determine if the algorithm should use the [steady-state](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) concept.
 * random: `function ()` (optional, default: `mulberry32()`) - returns a number from 0 (inclusive) to 1 (exclusive). It is passed to the selector, crossover and mutator, so use it there instead of `Math.random` to make runs reproducible with `mulberry32(seed)`. Not suitable for cryptography.

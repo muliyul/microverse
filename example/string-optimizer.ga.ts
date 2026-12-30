@@ -20,22 +20,22 @@ export default function (target: string, random = mulberry32()) {
         population: population,
         crossover: Crossovers.Uniform,
         selector: Selectors.Elitism(2),
-        mutator: function (dna, done, random) {
+        mutator: function (dna, random) {
             if (random() >= .1)
-                return done();
+                return;
             let i = Math.floor(random() * dna.length);
             let char = dna[i];
             let step = -3 + Math.floor(random() * 6);
             dna[i] = String.fromCharCode(
                 Number(char.charCodeAt(0) + step)
             );
-            return done(null, dna);
+            return dna;
         },
-        fitnessFn: function (dna, done) {
+        fitnessFn: function (dna) {
             let fitness = dna.map((c, i) => {
                 return -Math.abs(target.charCodeAt(i) - c.charCodeAt(0))
             }).reduce((p, c) => p + c, 0);
-            done(null, fitness);
+            return fitness;
         },
         stopCriteria: function (leader) {
             return leader.join('') === target;
