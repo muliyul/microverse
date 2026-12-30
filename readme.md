@@ -1,4 +1,4 @@
-<img src="https://travis-ci.org/muliyul/microverse.svg?branch=master">
+<a href="https://github.com/muliyul/microverse/actions/workflows/test.yml"><img src="https://github.com/muliyul/microverse/actions/workflows/test.yml/badge.svg?branch=master" alt="Tests"></a>
 <p align="center">
   <img src="logo.png" width="85" height="85"/>
 </p>
