@@ -1,7 +1,7 @@
 import {Algorithm, Operators} from '../src';
 let {Crossovers, Selectors} = Operators;
 
-export = function (target: string) {
+export default function (target: string) {
     let population: string[][] = [];
 
     for (let i = 0; i < 30; i++) {

@@ -7,7 +7,7 @@ function derivative(poly: number[], n = 1) {
     return poly;
 }
 
-export = function (target: [number, number][]) {
+export default function (target: [number, number][]) {
     let dnaLength = 5;
     let population: number[][] = [];
 

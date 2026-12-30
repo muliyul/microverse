@@ -14,7 +14,7 @@ Type definitions are included. In CommonJS use `let {Algorithm, Operators} = req
 ##### Breaking Changes (unreleased):
 * `run(n)` runs exactly `n` generations (used to be `n + 2`), and `run(0)` runs none (used to run indefinitely).
 * `run()` rejects on failure even if there is an `error` listener (used to resolve with `true`).
-* The global `Promise` is no longer replaced with bluebird. `run()` still returns a bluebird promise.
+* bluebird is gone: `run()` and `generator()` use native promises, so bluebird methods like `.tap()` are not available on them, and the global `Promise` is no longer replaced. A failed `run()` that nobody handles (with `catch` or an `error` listener) crashes the process, like any unhandled rejection in node.
 * The stream ends when the run is over, waits for slow readers, and drops generations nobody reads. Attach readers before the first generation completes.
 * Piping to a non-object stream writes lines of JSON.
 * `Variable` crossover creates offspring of 1 to `2n - 1` genes (used to be `n` to `2n - 1`, padded with `undefined`).

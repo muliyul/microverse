@@ -1,7 +1,7 @@
 /// <reference types="node" preserve="true" />
 import { Readable } from 'stream';
+import { promisify } from 'util';
 import async = require('async');
-import Bluebird = require('bluebird');
 import type {
     AlgorithmEvents,
     AlgorithmOptions,
@@ -19,11 +19,14 @@ import type {
 
 type Iteratee<T, R> = (item: T, done: Callback<R>) => void;
 
-const filter = Bluebird.promisify(async.filter as any) as <T>(items: T[], fn: Iteratee<T, boolean>) => Bluebird<T[]>;
-const each = Bluebird.promisify(async.each as any) as <T>(items: T[], fn: Iteratee<T, unknown>) => Bluebird<void>;
-const sortBy = Bluebird.promisify(async.sortBy as any) as <T>(items: T[], fn: Iteratee<T, number>) => Bluebird<T[]>;
-const times = Bluebird.promisify(async.times as any) as <T>(n: number, fn: Iteratee<number, T>) => Bluebird<T[]>;
-const nextTick = Bluebird.promisify(async.nextTick as any) as <A, R>(fn: Iteratee<A, R>, arg: A) => Bluebird<R>;
+const filter = promisify(async.filter as any) as <T>(items: T[], fn: Iteratee<T, boolean>) => Promise<T[]>;
+const each = promisify(async.each as any) as <T>(items: T[], fn: Iteratee<T, unknown>) => Promise<void>;
+const sortBy = promisify(async.sortBy as any) as <T>(items: T[], fn: Iteratee<T, number>) => Promise<T[]>;
+const times = promisify(async.times as any) as <T>(n: number, fn: Iteratee<number, T>) => Promise<T[]>;
+const nextTick = promisify(async.nextTick as any) as <A, R>(fn: Iteratee<A, R>, arg: A) => Promise<R>;
+
+/** Lets timers and I/O run between generations, promises alone would block them for the whole run. */
+const nextTurn = () => new Promise<void>(resolve => setImmediate(resolve));
 
 function verifyOptions(opts: AlgorithmOptions): void {
     if (!Array.isArray(opts.population)) {
@@ -140,8 +143,8 @@ export class Algorithm<G = any> extends Readable {
     }
 
     /** Resolves when the reader (if there is one) can take another generation. */
-    protected _waitForReader(): Bluebird<void> {
-        return new Bluebird<void>(resolve => {
+    protected _waitForReader(): Promise<void> {
+        return new Promise<void>(resolve => {
             const check = () => {
                 if (this._full && !this._aborted && this._hasReader())
                     return;
@@ -155,11 +158,14 @@ export class Algorithm<G = any> extends Readable {
         });
     }
 
-    protected _finish(info: RunInfo<G>): RunInfo<G> | Bluebird<RunInfo<G>> {
+    protected _finish(info: RunInfo<G>): RunInfo<G> | Promise<RunInfo<G>> {
         if (this._aborted) {
-            if (this._abortError)
-                throw this._abortError;
-            return info;
+            //Settle after the stream has emitted its own `error` and `close` events
+            return nextTurn().then(() => {
+                if (this._abortError)
+                    throw this._abortError;
+                return info;
+            });
         }
         if (this._ended) {
             //A stream can only end once, but the algorithm can run again
@@ -173,7 +179,7 @@ export class Algorithm<G = any> extends Readable {
             this.push(null);
             return info;
         }
-        return new Bluebird<RunInfo<G>>(resolve => {
+        return new Promise<RunInfo<G>>(resolve => {
             this.once('end', () => resolve(info));
             this.once('close', () => resolve(info));
             this.push(null);
@@ -191,7 +197,7 @@ export class Algorithm<G = any> extends Readable {
      *
      * If the algorithm is being read as a stream, the run waits for slow readers.
      */
-    run(iterations?: number): Bluebird<RunInfo<G>> {
+    run(iterations?: number): Promise<RunInfo<G>> {
         const result = this._iterate(iterations).then(() => {
             const info: RunInfo<G> = {
                 leaders: this._memo,
@@ -201,7 +207,7 @@ export class Algorithm<G = any> extends Readable {
         }).catch((e): RunInfo<G> => {
             if (this.listenerCount('error') > 0) {
                 //The listener knows about it, so ignoring the returned promise is fine
-                result.suppressUnhandledRejections();
+                result.catch(() => {});
                 //The stream itself emits the error it was destroyed with
                 if (e !== this._abortError)
                     this.emit('error', e);
@@ -211,8 +217,8 @@ export class Algorithm<G = any> extends Readable {
         return result;
     }
 
-    protected _iterate(iterations?: number): Bluebird<void> {
-        return new Bluebird<void>((resolve, reject) => {
+    protected _iterate(iterations?: number): Promise<void> {
+        return new Promise<void>((resolve, reject) => {
             const gen = this.generator();
             let i = 0;
 
@@ -234,17 +240,17 @@ export class Algorithm<G = any> extends Readable {
         });
     }
 
-    *generator(): Generator<Bluebird<GenerationInfo<G>>, void, unknown> {
+    *generator(): Generator<Promise<GenerationInfo<G>>, void, unknown> {
         this._generation = 0;
         this._currentLeader = this._population[0];
         this._best = this._population[0];
         this._memo = [this._population[0]];
 
         //This is to allow asynchronous generations in a synchronous pattern
-        let lastPromise: Bluebird<unknown> = Bluebird.resolve();
+        let lastPromise: Promise<unknown> = Promise.resolve();
 
         do {
-            const generation: Bluebird<GenerationInfo<G>> = lastPromise.then(() => {
+            const generation: Promise<GenerationInfo<G>> = lastPromise.then(nextTurn).then(() => {
                 return filter(this._population, (c, done) => {
                     //Filter out the evaluated chromosomes
                     done(null, this._lazyEval ? !c._evaluated : true);
@@ -279,7 +285,7 @@ export class Algorithm<G = any> extends Readable {
 
                 //Select new parents
                 return nextTick(this._selector, sortedPopulation);
-            }).tap(parents => {
+            }).then(parents => {
                 this.emit('selection', { parents });
 
                 const nOffsprings = this._steadyState ? parents.length : this._populationSize - parents.length;
@@ -297,6 +303,7 @@ export class Algorithm<G = any> extends Readable {
                         this._population = this._population.concat(offsprings);
                     } else
                         this._population = (parents as Chromosome<G>[]).concat(offsprings);
+                    return parents;
                 });
             }).then(parents => {
                 const event: GenerationInfo<G> = {

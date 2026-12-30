@@ -1,4 +1,4 @@
-import {expect} from 'chai';
+import {describe, expect, it} from 'vitest';
 import {StringOptimizer, FormulaFitter} from '../example';
 import type {EvaluatedChromosome} from '../src';
 
@@ -12,7 +12,7 @@ describe('Examples', function () {
                 firstLeader = info.leader;
             });
             return alg.run(2500).then(info => {
-                expect(info.solution._fitness).to.be.at.above(firstLeader._fitness);
+                expect(info.solution._fitness).toBeGreaterThan(firstLeader._fitness);
                 //console.log(info.solution.join(''))
             });
         });
@@ -32,7 +32,7 @@ describe('Examples', function () {
                 firstLeader = info.leader;
             });
             return alg.run(2000).then(info => {
-                expect(info.solution._fitness).to.be.at.above(firstLeader._fitness);
+                expect(info.solution._fitness).toBeGreaterThan(firstLeader._fitness);
                 let str = info.solution.map((c, i) => {
                     if (c) {
                         if (c !== 1)

@@ -12,7 +12,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc",
     "pretest": "npm run typecheck",
-    "test": "mocha --require tsx/cjs \"test/**/*.ts\"",
+    "test": "vitest run",
     "prepare": "npm run build"
   },
   "keywords": [
@@ -27,18 +27,12 @@
   },
   "license": "ISC",
   "dependencies": {
-    "@types/bluebird": "^3.5.42",
     "@types/node": "*",
-    "async": "^2.1.5",
-    "bluebird": "^3.5.0"
+    "async": "^2.1.5"
   },
   "devDependencies": {
     "@types/async": "^2.4.2",
-    "@types/chai": "^3.5.2",
-    "@types/mocha": "^10.0.10",
-    "chai": "^3.5.0",
-    "mocha": "^3.2.0",
-    "tsx": "^4.23.18",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }

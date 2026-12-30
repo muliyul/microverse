@@ -1,4 +1,2 @@
-import StringOptimizer = require('./string-optimizer.ga');
-import FormulaFitter = require('./formula-fitter.ga');
-
-export {StringOptimizer, FormulaFitter};
+export {default as StringOptimizer} from './string-optimizer.ga';
+export {default as FormulaFitter} from './formula-fitter.ga';

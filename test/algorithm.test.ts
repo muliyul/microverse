@@ -1,7 +1,7 @@
 import {pipeline, Writable} from 'stream';
-import async = require('async');
-import Bluebird = require('bluebird');
-import {expect} from 'chai';
+import {promisify} from 'util';
+import * as async from 'async';
+import {describe, expect, it} from 'vitest';
 import {Algorithm, Operators, type AlgorithmOptions, type Callback, type GenerationInfo} from '../src';
 import {StringOptimizer} from '../example';
 
@@ -29,7 +29,7 @@ describe('Algorithm', function () {
                 fitnessFn: function (c) {
                 }
             })
-        }).to.throw(Error);
+        }).toThrow(Error);
 
         expect(() => {
             // @ts-expect-error crossover is required
@@ -41,7 +41,7 @@ describe('Algorithm', function () {
                 fitnessFn: function (c) {
                 }
             })
-        }).to.throw(Error);
+        }).toThrow(Error);
 
         expect(() => {
             new Algorithm({
@@ -53,7 +53,7 @@ describe('Algorithm', function () {
                 fitnessFn: function (c) {
                 }
             })
-        }).to.throw(Error);
+        }).toThrow(Error);
 
         expect(() => {
             new Algorithm({
@@ -63,7 +63,7 @@ describe('Algorithm', function () {
                 fitnessFn: function (c) {
                 }
             })
-        }).to.throw(Error);
+        }).toThrow(Error);
 
         expect(() => {
             // @ts-expect-error fitnessFn is required
@@ -74,38 +74,33 @@ describe('Algorithm', function () {
                 mutator: function (c, done) {
                 }
             })
-        }).to.throw(Error);
+        }).toThrow(Error);
     });
 
     it('Should generate generations with the generator api', function () {
-        let generation = StringOptimizer('wubba lubba dub dub').generator().next().value as Bluebird<GenerationInfo<string>>;
+        let generation = StringOptimizer('wubba lubba dub dub').generator().next().value as Promise<GenerationInfo<string>>;
         return generation.then(info => {
-            expect(info).to.have.all.keys('generation', 'leader', 'parents', 'population');
+            expect(Object.keys(info).sort()).toEqual(['generation', 'leader', 'parents', 'population']);
         });
     });
 
     it('Should copy the best solutions to the next generation', function () {
         let gen = StringOptimizer('wubba lubba dub dub').generator();
-        return (gen.next().value as Bluebird<GenerationInfo<string>>).then(info1 => {
+        return (gen.next().value as Promise<GenerationInfo<string>>).then(info1 => {
             for (let i = 0; i < info1.parents.length; i++)
-                expect(info1.population).to.deep.include(info1.parents[i]);
+                expect(info1.population).toContainEqual(info1.parents[i]);
         });
     });
 
     it('Should emit evaluation, selection, crossover, generation events', function () {
         let alg = StringOptimizer('wubba lubba dub dub');
         let gen = alg.generator();
-        let defers: Bluebird.Resolver<unknown>[] = [];
-        for (let i = 0; i < 4; i++)
-            defers.push(Bluebird.defer());
-        alg.once('evaluation', info=>defers[0].resolve(info));
-        alg.once('selection', info=>defers[1].resolve(info));
-        alg.once('crossover', info=>defers[2].resolve(info));
-        alg.once('generation', info=>defers[3].resolve(info));
+        let events = ['evaluation', 'selection', 'crossover', 'generation']
+            .map(event => new Promise(resolve => alg.once(event, resolve)));
         gen.next();
-        return Bluebird.all(defers.map(p => p.promise)).then(results => {
+        return Promise.all(events).then(results => {
             for (let i = 0; i < results.length; i++) {
-                expect(results[i]).to.exist
+                expect(results[i]).toBeDefined()
             }
         });
     });
@@ -117,7 +112,7 @@ describe('Algorithm', function () {
             selector: Selectors.Elitism(2),
             fitnessFn: (c, done) => done(null, c[0])
         }).run(3).then(info => {
-            expect(info.solution._fitness).to.equal(3);
+            expect(info.solution._fitness).toBe(3);
         });
     });
 
@@ -133,8 +128,8 @@ describe('Algorithm', function () {
                 return true;
             }
         }).run().then(info => {
-            expect(info.solution._fitness).to.equal(400);
-            expect(seenByStopCriteria).to.deep.equal([400]);
+            expect(info.solution._fitness).toBe(400);
+            expect(seenByStopCriteria).toEqual([400]);
         });
     });
 
@@ -150,17 +145,16 @@ describe('Algorithm', function () {
         it(`Should reject when the ${operator} fails`, function () {
             return failing().run(1).then(
                 () => { throw new Error('Expected run to reject'); },
-                e => expect(e.message).to.equal('boom')
+                e => expect(e.message).toBe('boom')
             );
         });
 
-        it(`Should emit an error event when the ${operator} fails`, function (done) {
+        it(`Should emit an error event when the ${operator} fails`, async function () {
             let alg = failing();
-            alg.once('error', e => {
-                expect(e.message).to.equal('boom');
-                done();
-            });
+            let emitted = new Promise<Error>(resolve => alg.once('error', resolve));
+            //The returned promise is deliberately ignored, the listener takes care of the error
             alg.run(1);
+            expect((await emitted).message).toBe('boom');
         });
     });
 
@@ -175,10 +169,10 @@ describe('Algorithm', function () {
         });
         alg.on('evaluation', info => leaders.push(info.leader._fitness));
         return alg.run(3).then(info => {
-            expect(leaders[0]).to.equal(4);
-            expect(leaders[leaders.length - 1]).to.be.below(4);
-            expect(info.solution).to.include(4);
-            expect(info.solution._fitness).to.equal(4);
+            expect(leaders[0]).toBe(4);
+            expect(leaders[leaders.length - 1]).toBeLessThan(4);
+            expect(info.solution).toContain(4);
+            expect(info.solution._fitness).toBe(4);
         });
     });
 
@@ -189,7 +183,7 @@ describe('Algorithm', function () {
                 let alg = createAlgorithm({stopCriteria: () => generations > 10});
                 alg.on('generation', () => generations++);
                 return alg.run(iterations).then(() => {
-                    expect(generations).to.equal(iterations);
+                    expect(generations).toBe(iterations);
                 });
             });
         });
@@ -202,15 +196,15 @@ describe('Algorithm', function () {
         return alg.run(1).then(
             () => { throw new Error('Expected run to reject'); },
             e => {
-                expect(e.message).to.equal('boom');
-                expect(emitted).to.deep.equal([e]);
+                expect(e.message).toBe('boom');
+                expect(emitted).toEqual([e]);
             }
         );
     });
 
     it('Should leave the global Promise and the async module alone', function () {
-        expect((async () => {})().constructor).to.equal(Promise);
-        expect(async).to.not.have.property('filterPromise');
+        expect((async () => {})().constructor).toBe(Promise);
+        expect(async).not.toHaveProperty('filterPromise');
     });
 
     describe('Stream', function () {
@@ -230,7 +224,7 @@ describe('Algorithm', function () {
             for await (let info of alg)
                 generations.push(info.generation);
             await run;
-            expect(generations).to.deep.equal(Array.from({length: 30}, (_, i) => i));
+            expect(generations).toEqual(Array.from({length: 30}, (_, i) => i));
         });
 
         it('Should pipe JSON lines to a byte stream', async function () {
@@ -242,18 +236,17 @@ describe('Algorithm', function () {
             await alg.run(3);
             await finished;
             let lines = Buffer.concat(chunks).toString().trim().split('\n').map(line => JSON.parse(line));
-            expect(lines.map(info => info.generation)).to.deep.equal([0, 1, 2]);
-            expect(lines[0].leader).to.deep.equal([4]);
+            expect(lines.map(info => info.generation)).toEqual([0, 1, 2]);
+            expect(lines[0].leader).toEqual([4]);
         });
 
-        it('Should support stream.pipeline to a byte stream', function (done) {
+        it('Should support stream.pipeline to a byte stream', async function () {
             let chunks: Buffer[] = [];
             let alg = createAlgorithm();
-            pipeline(alg, collect(false, chunks), e => {
-                expect(Buffer.concat(chunks).toString().trim().split('\n').length).to.equal(40);
-                done(e);
-            });
-            alg.run(40);
+            let finished = promisify(pipeline)(alg, collect(false, chunks));
+            await alg.run(40);
+            await finished;
+            expect(Buffer.concat(chunks).toString().trim().split('\n').length).toBe(40);
         });
 
         it('Should pipe objects to an object stream and stop after unpipe', async function () {
@@ -267,9 +260,9 @@ describe('Algorithm', function () {
             let ended = new Promise(resolve => alg.once('end', resolve));
             await alg.run(3);
             await ended;
-            expect(chunks.map(info => info.generation)).to.include(0);
-            expect(chunks[0].leader).to.be.an('array');
-            expect(bytes).to.deep.equal([]);
+            expect(chunks.map(info => info.generation)).toContain(0);
+            expect(chunks[0].leader).toBeInstanceOf(Array);
+            expect(bytes).toEqual([]);
         });
 
         it('Should emit a single end event with the run info', async function () {
@@ -280,8 +273,8 @@ describe('Algorithm', function () {
                 if (reading) alg.on('data', () => {});
                 let info = await alg.run(3);
                 await new Promise(resolve => setTimeout(resolve, 5));
-                expect(ends.length).to.equal(1);
-                expect(ends[0]).to.equal(info);
+                expect(ends.length).toBe(1);
+                expect(ends[0]).toBe(info);
             }
         });
 
@@ -292,8 +285,8 @@ describe('Algorithm', function () {
             alg.on('end', () => ends++).on('generation', () => generations++);
             await alg.run(3);
             await alg.run(2);
-            expect(generations).to.equal(5);
-            expect(ends).to.equal(2);
+            expect(generations).toBe(5);
+            expect(ends).toBe(2);
         });
 
         it('Should stop when destroyed and resolve with the best solution so far', async function () {
@@ -303,8 +296,8 @@ describe('Algorithm', function () {
                 if (++generations === 5) alg.destroy();
             });
             let info = await alg.run(50);
-            expect(generations).to.equal(5);
-            expect(info.solution._fitness).to.equal(4);
+            expect(generations).toBe(5);
+            expect(info.solution._fitness).toBe(4);
         });
 
         it('Should stop when an async iteration is abandoned', async function () {
@@ -314,7 +307,7 @@ describe('Algorithm', function () {
             let run = alg.run();
             for await (let _ of alg) break;
             await run;
-            expect(generations).to.be.below(50);
+            expect(generations).toBeLessThan(50);
         });
 
         it('Should reject when destroyed with an error', async function () {
@@ -323,8 +316,8 @@ describe('Algorithm', function () {
             alg.on('error', e => errors.push(e));
             alg.once('generation', () => alg.destroy(new Error('boom')));
             let rejection = await alg.run(50).then(() => null, e => e);
-            expect(rejection.message).to.equal('boom');
-            expect(errors.length).to.equal(1);
+            expect(rejection.message).toBe('boom');
+            expect(errors.length).toBe(1);
         });
 
         it('Should not buffer generations nobody reads', async function () {
@@ -332,7 +325,7 @@ describe('Algorithm', function () {
             let buffered = 0;
             alg.on('generation', () => buffered = Math.max(buffered, alg.readableLength));
             await alg.run(100);
-            expect(buffered).to.equal(0);
+            expect(buffered).toBe(0);
         });
 
         it('Should wait for a slow reader without losing generations', async function () {
@@ -343,8 +336,8 @@ describe('Algorithm', function () {
             let finished = new Promise(resolve => alg.pipe(collect(true, chunks, 1)).on('finish', resolve));
             await alg.run(60);
             await finished;
-            expect(chunks.length).to.equal(60);
-            expect(buffered).to.be.at.most(alg.readableHighWaterMark);
+            expect(chunks.length).toBe(60);
+            expect(buffered).toBeLessThanOrEqual(alg.readableHighWaterMark);
         });
 
         it('Should carry on when a paused reader is removed', async function () {
@@ -355,10 +348,27 @@ describe('Algorithm', function () {
             alg.on('data', listener).pause();
             let run = alg.run(60);
             await new Promise(resolve => setTimeout(resolve, 50));
-            expect(generations).to.be.below(60);
+            expect(generations).toBeLessThan(60);
             alg.removeListener('data', listener);
             await run;
-            expect(generations).to.equal(60);
+            expect(generations).toBe(60);
         });
+    });
+
+    it('Should return native promises', async function () {
+        let alg = createAlgorithm();
+        expect(alg.generator().next().value).toBeInstanceOf(Promise);
+        let run = createAlgorithm().run(1);
+        expect(run).toBeInstanceOf(Promise);
+        await run;
+    });
+
+    it('Should let timers fire while running', async function () {
+        let generations = 0;
+        let alg = createAlgorithm({stopCriteria: () => generations > 20000});
+        alg.on('generation', () => generations++);
+        setTimeout(() => alg.destroy(), 5);
+        await alg.run();
+        expect(generations).toBeLessThan(20000);
     });
 });
