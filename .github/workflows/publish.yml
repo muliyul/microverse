@@ -1,0 +1,28 @@
+name: Publish to npm
+
+# Run manually from the Actions tab. Publishes the version in package.json
+on: workflow_dispatch
+
+permissions:
+  contents: read
+  # npm trusted publishing: npmjs.com trusts this workflow by its file name, no token is needed
+  id-token: write
+
+concurrency: publish
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm test
+      - run: npm run test:browser
+      - run: npm publish

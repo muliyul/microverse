@@ -22,7 +22,7 @@ Bundlers that support the `browser` field of `package.json` pick the browser bui
 
 The API is the same as in node. The browser build includes a polyfill of node streams, which makes up most of its size (about 38 KB gzipped). It needs no other polyfills. There is no `process.stdout` to pipe to, so use events or `for await` to follow the progress. Long runs with a heavy `fitnessFn` are better off in a web worker.
 
-##### Breaking Changes (unreleased):
+##### Breaking Changes (v2.0.0):
 * The selector, crossover, mutator and fitnessFn no longer take a `done` callback. Return the result or a promise for it, and throw (or reject) to fail. `random` takes the place of `done` as the second argument: `(chromosome, done, random) => done(null, result)` becomes `(chromosome, random) => result`. Take care with mutators in plain JavaScript: one that still calls `done` without returning anything does not fail, its result is ignored.
 * The built-in selectors and crossovers return promises, and the `Callback` type is gone.
 * `run(n)` runs exactly `n` generations (used to be `n + 2`), and `run(0)` runs none (used to run indefinitely).
@@ -149,3 +149,5 @@ Run the same tests in Chromium, against the browser build: `npx playwright insta
 Type check: `npm run typecheck`
 
 Build to `dist`: `npm run build`
+
+Publish to npm: bump the version with `npm version`, merge it to `master`, then run the [Publish to npm](https://github.com/muliyul/microverse/actions/workflows/publish.yml) workflow
