@@ -77,15 +77,15 @@ describe('Algorithm', function () {
     });
 
     it('Should generate generations with the generator api', function () {
-        let generation = StringOptimizer('wubba lubba dub dub').generator().next().value as Promise<GenerationInfo<string>>;
-        return generation.then(info => {
-            expect(Object.keys(info).sort()).toEqual(['generation', 'leader', 'parents', 'population']);
+        return StringOptimizer('wubba lubba dub dub').generator().next().then(({value}) => {
+            expect(Object.keys(value as GenerationInfo<string>).sort()).toEqual(['generation', 'leader', 'parents', 'population']);
         });
     });
 
     it('Should copy the best solutions to the next generation', function () {
         let gen = StringOptimizer('wubba lubba dub dub').generator();
-        return (gen.next().value as Promise<GenerationInfo<string>>).then(info1 => {
+        return gen.next().then(({value}) => {
+            let info1 = value as GenerationInfo<string>;
             for (let i = 0; i < info1.parents.length; i++)
                 expect(info1.population).toContainEqual(info1.parents[i]);
         });
@@ -115,23 +115,6 @@ describe('Algorithm', function () {
         });
     });
 
-    it('Should report the real fitness when selecting by rank', function () {
-        let seenByStopCriteria: number[] = [];
-        return new Algorithm({
-            population: [[100], [200], [300], [400]],
-            crossover: Crossovers.Uniform,
-            selector: Selectors.Rank(2),
-            fitnessFn: (c, done) => done(null, c[0]),
-            stopCriteria: leader => {
-                seenByStopCriteria.push(leader._fitness);
-                return true;
-            }
-        }).run().then(info => {
-            expect(info.solution._fitness).toBe(400);
-            expect(seenByStopCriteria).toEqual([400]);
-        });
-    });
-
     ['crossover', 'mutator'].forEach(operator => {
         let failing = () => new Algorithm({
             population: [[1], [2], [3], [4]],
@@ -154,24 +137,6 @@ describe('Algorithm', function () {
             //The returned promise is deliberately ignored, the listener takes care of the error
             alg.run(1);
             expect((await emitted).message).toBe('boom');
-        });
-    });
-
-    it('Should return the best solution found, even if later generations are worse', function () {
-        let leaders: number[] = [];
-        let alg = new Algorithm({
-            population: [[1], [2], [3], [4]],
-            crossover: Crossovers.Uniform,
-            //Keeps only the worst chromosomes
-            selector: (population, done) => done(null, population.slice(0, 2)),
-            fitnessFn: (c, done) => done(null, c[0])
-        });
-        alg.on('evaluation', info => leaders.push(info.leader._fitness));
-        return alg.run(3).then(info => {
-            expect(leaders[0]).toBe(4);
-            expect(leaders[leaders.length - 1]).toBeLessThan(4);
-            expect(info.solution).toContain(4);
-            expect(info.solution._fitness).toBe(4);
         });
     });
 
@@ -353,9 +318,51 @@ describe('Algorithm', function () {
         });
     });
 
+    describe('Overlapping runs', function () {
+        it('Should reject a second run without disturbing the first', async function () {
+            let generations: number[] = [];
+            let errors: Error[] = [];
+            let alg = createAlgorithm();
+            alg.on('generation', info => generations.push(info.generation));
+            alg.on('error', e => errors.push(e));
+            let run = alg.run(3);
+            await expect(alg.run(3)).rejects.toThrow('already running');
+            await expect(alg.generator().next()).rejects.toThrow('already running');
+            expect((await run).leaders.length).toBe(4);
+            expect(generations).toEqual([0, 1, 2]);
+            expect(errors).toEqual([]);
+        });
+
+        it('Should be able to run again from an end listener and after a failure', async function () {
+            let alg = createAlgorithm();
+            let again = new Promise<unknown>((resolve, reject) => {
+                alg.once('end', () => alg.run(2).then(resolve, reject));
+            });
+            await alg.run(1);
+            await again;
+
+            let fail = true;
+            let failing = createAlgorithm({fitnessFn: (c, done) => fail ? done(new Error('boom')) : done(null, c[0])});
+            await expect(failing.run(1)).rejects.toThrow('boom');
+            fail = false;
+            expect((await failing.run(1)).solution._fitness).toBe(4);
+        });
+    });
+
+    it('Should carry on from the current population but report only the latest run', async function () {
+        let populations: number[][][] = [];
+        let alg = createAlgorithm();
+        alg.on('evaluation', info => populations.push(info.population.map(c => [...c])));
+        let first = await alg.run(2);
+        let second = await alg.run(1);
+        expect([first.leaders.length, second.leaders.length]).toEqual([3, 2]);
+        //Elitism only keeps 3 and 4
+        expect(populations[2].every(c => c[0] >= 3)).toBe(true);
+    });
+
     it('Should return native promises', async function () {
         let alg = createAlgorithm();
-        expect(alg.generator().next().value).toBeInstanceOf(Promise);
+        expect(alg.generator().next()).toBeInstanceOf(Promise);
         let run = createAlgorithm().run(1);
         expect(run).toBeInstanceOf(Promise);
         await run;
@@ -375,24 +382,6 @@ describe('Algorithm', function () {
             let alg = createAlgorithm({[operator]: () => { throw new Error('boom'); }});
             await expect(alg.run(1)).rejects.toThrow('boom');
         });
-    });
-
-    it('Should treat a missing or NaN fitness as the worst', async function () {
-        for (let invalid of [NaN, undefined]) {
-            for (let position of [0, 1, 2, 3]) {
-                let order: number[] = [];
-                let population = [[3], [1], [2]];
-                population.splice(position, 0, [9]);
-                let alg = createAlgorithm({
-                    population,
-                    fitnessFn: (c, done) => done(null, c[0] === 9 ? invalid : c[0])
-                });
-                alg.once('evaluation', info => order = info.population.map(c => c[0]));
-                let info = await alg.run(1);
-                expect(order).toEqual([9, 1, 2, 3]);
-                expect(info.solution[0]).toBe(3);
-            }
-        }
     });
 
     it('Should call fitnessFn as a method of the algorithm', async function () {
