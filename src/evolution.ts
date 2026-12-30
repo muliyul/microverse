@@ -1,8 +1,9 @@
+import { call } from './call';
+import { byFitness, evaluate, snapshot, unevaluated } from './fitness';
 import { mulberry32 } from './random';
 import type {
     AlgorithmEvents,
     AlgorithmOptions,
-    Callback,
     Chromosome,
     EvaluatedChromosome,
     GenerationInfo,
@@ -16,19 +17,6 @@ export type Report<G = any> = <E extends Exclude<keyof AlgorithmEvents, 'end'>>(
     event: E,
     info: AlgorithmEvents<G>[E]
 ) => void;
-
-/** Promise for the result of an operator, which rejects when it reports an error or throws. */
-function call<R>(operator: (done: Callback<R>) => void): Promise<R> {
-    return new Promise((resolve, reject) => {
-        operator((error, result) => error ? reject(error) : resolve(result as R));
-    });
-}
-
-/** Ascending. Chromosomes without a usable fitness are the worst. */
-function byFitness(a: Chromosome, b: Chromosome): number {
-    const [x, y] = [a, b].map(c => c._fitness == null || Number.isNaN(c._fitness) ? -Infinity : c._fitness);
-    return x < y ? -1 : x > y ? 1 : 0;
-}
 
 /** Lets timers and I/O run between generations, promises alone would block them for the whole run. */
 export const nextTurn = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -55,8 +43,8 @@ export class Evolution<G = any> {
         this._report = report;
         this._population = opts.population.slice();
         this._size = this._population.length;
-        this._leaders = [this._population[0]];
-        this._best = this._population[0];
+        this._best = snapshot(this._population[0]);
+        this._leaders = [this._best];
     }
 
     /** The current population, from which another evolution can carry on. */
@@ -86,12 +74,14 @@ export class Evolution<G = any> {
     }
 
     private async _evolve(generation: number): Promise<GenerationInfo<G>> {
-        const population = await this._evaluate();
+        const population = await evaluate(this._population, this._opts.fitnessFn, this._opts.lazyEval);
         const leader = population[population.length - 1];
-        this._leaders.push(leader);
-        //On a tie the latest leader wins. The initial best has no fitness yet and is always replaced
-        if (!(leader._fitness < this._best._fitness!))
-            this._best = leader;
+        //The leader may survive and be evaluated again, the result keeps the fitness it led with
+        const record = snapshot(leader);
+        this._leaders.push(record);
+        //On a tie the latest leader wins. The initial best was not evaluated by this evolution
+        if (generation === 0 || byFitness(record, this._best) >= 0)
+            this._best = record;
         this._population = population;
         this._report('evaluation', { leader, population });
 
@@ -109,19 +99,10 @@ export class Evolution<G = any> {
         return info;
     }
 
-    /** Sorted from the worst to the best. */
-    private async _evaluate(): Promise<EvaluatedChromosome<G>[]> {
-        const { fitnessFn, lazyEval } = this._opts;
-        const unevaluated = this._population.filter(c => !lazyEval || !c._evaluated);
-        await Promise.all(unevaluated.map(async c => {
-            c._fitness = await call<number>(done => fitnessFn(c, done));
-            c._evaluated = true;
-        }));
-        return (this._population as EvaluatedChromosome<G>[]).slice().sort(byFitness);
-    }
-
     private async _reproduce(parents: EvaluatedChromosome<G>[]): Promise<Chromosome<G>> {
-        const offspring = await call<G[]>(done => this._opts.crossover(parents, done, this._random));
+        const crossed = await call<G[]>(done => this._opts.crossover(parents, done, this._random));
+        //Mutating a parent in place would change a chromosome that was already evaluated
+        const offspring = (parents as G[][]).includes(crossed) ? unevaluated(crossed) : crossed;
         this._report('crossover', { parents, offspring });
         const mutated = await call<G[] | false | null>(done => this._mutator(offspring, done, this._random));
         return mutated ? mutated : offspring;

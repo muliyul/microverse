@@ -100,6 +100,49 @@ describe('Evolution', function () {
         expect(evolution.population.map(c => c[0])).toEqual([3, 4, 7, 7]);
     });
 
+    it('Should keep the best solution when later generations have no usable fitness', async function () {
+        for (let invalid of [NaN, undefined]) {
+            let generation = 0;
+            let evolution = createEvolution({
+                fitnessFn: (c, done) => done(null, generation ? invalid : c[0])
+            }, event => {
+                if (event === 'generation') generation++;
+            });
+            let {solution} = await evolve(evolution, 3);
+            expect([...solution]).toEqual([4]);
+            expect(solution._fitness).toBe(4);
+        }
+    });
+
+    it('Should record the fitness each leader had when it led', async function () {
+        let generation = 0;
+        let evolution = createEvolution({
+            fitnessFn: (_, done) => done(null, 10 - generation)
+        }, event => {
+            if (event === 'generation') generation++;
+        });
+        let {leaders, solution} = await evolve(evolution, 3);
+        expect(leaders.slice(1).map(c => c._fitness)).toEqual([10, 9, 8]);
+        expect(solution).toBe(leaders[1]);
+    });
+
+    it('Should not mutate a parent returned by the crossover', async function () {
+        for (let lazyEval of [false, true]) {
+            let evolution = createEvolution({
+                lazyEval,
+                crossover: (parents, done) => done(null, parents[1]),
+                mutator: (c, done) => {
+                    c[0] = 0;
+                    done(null, c);
+                }
+            });
+            let {solution} = await evolve(evolution, 2);
+            expect([...solution]).toEqual([4]);
+            expect(solution._fitness).toBe(4);
+            expect(evolution.population.map(c => c[0])).toEqual([3, 4, 0, 0]);
+        }
+    });
+
     it('Should report events in order', async function () {
         let events: string[] = [];
         await evolve(createEvolution({}, event => events.push(event)), 1);

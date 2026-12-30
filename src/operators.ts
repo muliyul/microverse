@@ -1,3 +1,4 @@
+import { fitnessWeights } from './fitness';
 import { mulberry32 } from './random';
 import type { Callback, Random } from './types';
 
@@ -34,15 +35,6 @@ function spin<T>(population: T[], weights: number[], nParents: number, random: R
     return parents;
 }
 
-//Roulette needs non-negative weights, while fitness can be anywhere from -Infinity to Infinity
-function fitnessWeights(fitnesses: number[]): number[] {
-    if (fitnesses.includes(Infinity))
-        return fitnesses.map(f => f === Infinity ? 1 : 0);
-    //Negative fitness is measured from the worst finite one, positive fitness is used as is
-    let base = fitnesses.reduce((min, f) => Number.isFinite(f) && f < min ? f : min, 0);
-    return fitnesses.map(f => Number.isFinite(f) ? f - base : 0);
-}
-
 const selectors = {
     Elitism: function (nParents: number) {
         return <T>(population: T[], done: Callback<T[]>): void => {
@@ -51,7 +43,7 @@ const selectors = {
     },
     Roulette: function (nParents: number) {
         return function <T extends Scored>(population: T[], done: Callback<T[]>, random: Random = defaultRandom): void {
-            done(null, spin(population, fitnessWeights(population.map(c => c._fitness)), nParents, random));
+            done(null, spin(population, fitnessWeights(population), nParents, random));
         }
     },
     Rank: function (nParents: number) {
