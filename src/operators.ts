@@ -25,21 +25,28 @@ function pickParents<P>(parents: P[], random: Random): [P, P] {
     return [p1, others.length ? pickRandom(others, random) : p1];
 }
 
-function pickWeighted<T>(items: T[], weights: number[], random: Random): T {
-    let total = weights.reduce((sum, w) => sum + w, 0);
-    //Nothing to tell the items apart
-    if (!(total > 0))
-        return pickRandom(items, random);
-    let r = random() * total;
-    let sum = 0;
-    return items[weights.findIndex(w => (sum += w) > r)];
-}
-
+/** Picks with a chance proportional to the weight, the same item may be picked more than once. */
 function spin<T>(population: T[], weights: number[], nParents: number, random: Random): T[] {
-    let parents: T[] = [];
-    for (let i = 0; i < nParents; i++)
-        parents.push(pickWeighted(population, weights, random));
-    return parents;
+    let total = 0;
+    //Where the share of each item ends, ascending
+    let ends = weights.map(w => total += w);
+    return Array.from({ length: nParents }, () => {
+        //Nothing to tell the items apart
+        if (!(total > 0))
+            return pickRandom(population, random);
+        let r = random() * total;
+        //Binary search for the first share that ends after r
+        let low = 0;
+        let high = ends.length - 1;
+        while (low < high) {
+            let middle = (low + high) >> 1;
+            if (ends[middle] > r)
+                high = middle;
+            else
+                low = middle + 1;
+        }
+        return population[low];
+    });
 }
 
 /** Spins once, with evenly spaced pointers instead of a single one. */
