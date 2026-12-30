@@ -21,6 +21,13 @@ function verifyOptions(opts: AlgorithmOptions): void {
         throw new Error('A crossover function must be provided!');
     if (opts.elitism !== undefined && !(opts.elitism >= 0 && opts.elitism < 1))
         throw new Error('Elitism must be a fraction of the population, from 0 (inclusive) to 1 (exclusive)');
+    if (typeof opts.steadyState === 'object' && opts.steadyState) {
+        const { replace, survivors } = opts.steadyState;
+        if (!(replace > 0 && replace < 1))
+            throw new Error('steadyState.replace must be a fraction of the population, between 0 and 1 (both exclusive)');
+        if (survivors !== undefined && typeof survivors !== 'function')
+            throw new Error('steadyState.survivors must be a function that creates a selector, like Selectors.Roulette');
+    }
 }
 
 /** Runs evolutions, and delivers their generations as events and as a stream. */

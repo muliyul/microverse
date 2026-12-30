@@ -1,4 +1,5 @@
 import { byFitness, evaluate, snapshot, unevaluated } from './fitness';
+import { Operators } from './operators';
 import { mulberry32 } from './random';
 import type {
     AlgorithmEvents,
@@ -8,7 +9,8 @@ import type {
     GenerationInfo,
     Mutator,
     Random,
-    RunInfo
+    RunInfo,
+    SteadyStateOptions
 } from './types';
 
 /** Receives the events of an evolution as they happen, `end` is up to whoever runs it. */
@@ -58,9 +60,7 @@ export class Evolution<G = any> {
         this._population = opts.population.slice();
         this._size = this._population.length;
         //Keep at least the leader, and leave room for at least one offspring
-        this._nElites = opts.elitism
-            ? Math.min(Math.max(Math.round(opts.elitism * this._size), 1), this._size - 1)
-            : 0;
+        this._nElites = opts.elitism ? this._count(opts.elitism) : 0;
         this._best = snapshot(this._population[0]);
         this._leaders = [this._best];
     }
@@ -106,7 +106,7 @@ export class Evolution<G = any> {
         const parents = await this._opts.selector(population, this._random);
         this._report('selection', { parents });
 
-        const survivors: Chromosome<G>[] = this._survivors(population, parents);
+        const survivors: Chromosome<G>[] = await this._survivors(population, parents);
         const nOffsprings = this._size - survivors.length;
         const offsprings = await Promise.all(Array.from({ length: nOffsprings }, () => this._reproduce(parents)));
         this._population = survivors.concat(offsprings);
@@ -116,18 +116,48 @@ export class Evolution<G = any> {
         return info;
     }
 
-    /** Everyone but the worst in a steady state, otherwise the parents. The elites survive either way. */
-    private _survivors(
+    /** Converts a fraction of the population to a number of chromosomes, neither none nor all of them. */
+    private _count(fraction: number): number {
+        return Math.min(Math.max(Math.round(fraction * this._size), 1), this._size - 1);
+    }
+
+    /** Most of the population in a steady state, otherwise the parents. The elites survive either way. */
+    private async _survivors(
         population: EvaluatedChromosome<G>[],
         parents: EvaluatedChromosome<G>[]
-    ): EvaluatedChromosome<G>[] {
-        if (this._opts.steadyState)
+    ): Promise<EvaluatedChromosome<G>[]> {
+        const { steadyState } = this._opts;
+        if (typeof steadyState === 'object' && steadyState)
+            return this._selectSurvivors(population, steadyState);
+        if (steadyState)
             return population.slice(Math.min(parents.length, this._size - this._nElites));
         if (!this._nElites)
             return parents;
         const elites = population.slice(-this._nElites);
         const others = parents.filter(p => !elites.includes(p));
         return elites.concat(others.slice(0, this._size - elites.length));
+    }
+
+    /** Returns distinct chromosomes in their original order, from the worst to the best. */
+    private async _selectSurvivors(
+        population: EvaluatedChromosome<G>[],
+        { replace, survivors = Operators.Selectors.Truncation }: SteadyStateOptions<G>
+    ): Promise<EvaluatedChromosome<G>[]> {
+        const nSurvivors = Math.max(this._size - this._count(replace), this._nElites);
+        const kept = new Set(population.slice(this._size - this._nElites));
+        let candidates = population.filter(c => !kept.has(c));
+        while (kept.size < nSurvivors && candidates.length) {
+            const missing = nSurvivors - kept.size;
+            const picked = new Set(await survivors(missing)(candidates.slice(), this._random));
+            const chosen = candidates.filter(c => picked.has(c));
+            if (!chosen.length)
+                throw new Error('steadyState.survivors must select chromosomes from the population it is given');
+            //Only the fittest of them when the selector returns more than it was asked for
+            chosen.slice(-missing).forEach(c => kept.add(c));
+            candidates = candidates.filter(c => !kept.has(c));
+        }
+        //A crossover may return the same chromosome twice, it still takes only its share of the population
+        return population.filter(c => kept.has(c)).slice(-nSurvivors);
     }
 
     private async _reproduce(parents: EvaluatedChromosome<G>[]): Promise<Chromosome<G>> {

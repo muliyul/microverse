@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {Operators, type AlgorithmOptions, type EvaluationInfo} from '../src';
+import {mulberry32, Operators, type AlgorithmOptions, type EvaluationInfo} from '../src';
 import {Evolution, type Report} from '../src/evolution';
 
 let {Crossovers, Selectors} = Operators;
@@ -98,6 +98,84 @@ describe('Evolution', function () {
             }), 50);
             let fitness = leaders.slice(1).map(l => l._fitness!);
             expect(fitness).toEqual([...fitness].sort((a, b) => a - b));
+        });
+    });
+
+    describe('Steady state', function () {
+        let population = Array.from({length: 10}, (_, i) => [i + 1]);
+        let next = async (opts: Parameters<typeof createEvolution>[0]) => {
+            let evolution = createEvolution({population, crossover: () => [0], ...opts});
+            await evolve(evolution, 1);
+            return evolution.population.map(c => c[0]);
+        };
+
+        it('Should replace the given part of the population, whatever the number of parents', async function () {
+            for (let nParents of [1, 2, 9]) {
+                let selector = Selectors.Truncation(nParents);
+                expect(await next({selector, steadyState: {replace: .3}})).toEqual([4, 5, 6, 7, 8, 9, 10, 0, 0, 0]);
+            }
+        });
+
+        it('Should replace at least one chromosome and keep at least one', async function () {
+            expect(await next({steadyState: {replace: .001}})).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 0]);
+            expect(await next({steadyState: {replace: .999}})).toEqual([10, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        });
+
+        it('Should let a selector pick the survivors', async function () {
+            let survivors = (count: number) => (population: any[]) => population.slice(0, count);
+            expect(await next({steadyState: {replace: .7, survivors}})).toEqual([1, 2, 3, 0, 0, 0, 0, 0, 0, 0]);
+        });
+
+        it('Should keep distinct survivors with every selector', async function () {
+            for (let [name, survivors] of Object.entries(Selectors)) {
+                for (let seed = 0; seed < 20; seed++) {
+                    let result = await next({steadyState: {replace: .2, survivors}, random: mulberry32(seed)});
+                    let kept = result.filter(gene => gene);
+                    expect(result.length, name).toBe(10);
+                    expect(kept.length, name).toBe(8);
+                    expect(new Set(kept).size, name).toBe(8);
+                }
+            }
+        });
+
+        it('Should ask again only for the missing survivors', async function () {
+            let calls: [number, number[]][] = [];
+            let survivors = (count: number) => (population: any[]) => {
+                calls.push([count, population.map(c => c[0])]);
+                return [population[0], population[0]];
+            };
+            expect(await next({steadyState: {replace: .7, survivors}, elitism: .1}))
+                .toEqual([1, 2, 10, 0, 0, 0, 0, 0, 0, 0]);
+            expect(calls).toEqual([[2, [1, 2, 3, 4, 5, 6, 7, 8, 9]], [1, [2, 3, 4, 5, 6, 7, 8, 9]]]);
+        });
+
+        it('Should not keep more than needed when the selector returns too many', async function () {
+            let survivors = () => (population: any[]) => population;
+            expect(await next({steadyState: {replace: .7, survivors}})).toEqual([8, 9, 10, 0, 0, 0, 0, 0, 0, 0]);
+        });
+
+        it('Should never replace the elites', async function () {
+            expect(await next({steadyState: {replace: .9}, elitism: .4})).toEqual([7, 8, 9, 10, 0, 0, 0, 0, 0, 0]);
+        });
+
+        it('Should keep the size of the population when a chromosome is in it more than once', async function () {
+            let shared = [5];
+            let evolution = createEvolution({
+                population,
+                crossover: () => shared,
+                steadyState: {replace: .5, survivors: Selectors.Roulette}
+            });
+            for await (let {generation, population} of evolution.generations()) {
+                expect(population.length).toBe(10);
+                if (generation === 10) break;
+            }
+        });
+
+        it('Should fail when the selector picks nobody from the population', async function () {
+            for (let picked of [[], [[1]]]) {
+                let survivors = () => () => picked as any[];
+                await expect(next({steadyState: {replace: .5, survivors}})).rejects.toThrow('steadyState.survivors');
+            }
         });
     });
 
