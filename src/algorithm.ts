@@ -1,37 +1,8 @@
 /// <reference types="node" preserve="true" />
 import { Readable } from 'stream';
+import { Evolution, nextTurn } from './evolution';
 import { mulberry32 } from './random';
-import type {
-    AlgorithmEvents,
-    AlgorithmOptions,
-    Callback,
-    Chromosome,
-    Crossover,
-    EvaluatedChromosome,
-    FitnessFn,
-    GenerationInfo,
-    Mutator,
-    Random,
-    RunInfo,
-    Selector,
-    StopCriteria
-} from './types';
-
-/** Promise for the result of an operator, which rejects when it reports an error or throws. */
-function call<R>(operator: (done: Callback<R>) => void): Promise<R> {
-    return new Promise((resolve, reject) => {
-        operator((error, result) => error ? reject(error) : resolve(result as R));
-    });
-}
-
-/** Ascending. Chromosomes without a usable fitness are the worst. */
-function byFitness(a: Chromosome, b: Chromosome): number {
-    const [x, y] = [a, b].map(c => c._fitness == null || Number.isNaN(c._fitness) ? -Infinity : c._fitness);
-    return x < y ? -1 : x > y ? 1 : 0;
-}
-
-/** Lets timers and I/O run between generations, promises alone would block them for the whole run. */
-const nextTurn = () => new Promise<void>(resolve => setImmediate(resolve));
+import type { AlgorithmEvents, AlgorithmOptions, GenerationInfo, RunInfo } from './types';
 
 function verifyOptions(opts: AlgorithmOptions): void {
     if (!Array.isArray(opts.population)) {
@@ -47,21 +18,12 @@ function verifyOptions(opts: AlgorithmOptions): void {
         throw new Error('A crossover function must be provided!');
 }
 
+/** Runs evolutions, and delivers their generations as events and as a stream. */
 export class Algorithm<G = any> extends Readable {
-    protected _population: Chromosome<G>[];
-    protected _populationSize: number;
-    protected _stopCriteria: StopCriteria<G>;
-    protected _fitnessFn: FitnessFn<G>;
-    protected _selector: Selector<G>;
-    protected _crossover: Crossover<G>;
-    protected _mutator: Mutator<G>;
-    protected _lazyEval: boolean | undefined;
-    protected _steadyState: boolean | undefined;
-    protected _random: Random;
-    protected _generation: number;
-    protected _memo: Chromosome<G>[];
-    protected _currentLeader: Chromosome<G>;
-    protected _best: Chromosome<G>;
+    protected _opts: AlgorithmOptions<G>;
+    /** The latest evolution, the next one carries on from its population */
+    protected _evolution: Evolution<G>;
+    protected _running = false;
     /** The run info delivered with the stream's own `end` event */
     protected _result: RunInfo<G> | undefined;
     protected _ended = false;
@@ -76,21 +38,38 @@ export class Algorithm<G = any> extends Readable {
         verifyOptions(opts);
         super({ objectMode: true });
 
-        this._population = opts.population.slice();
-        this._populationSize = this._population.length;
-        this._stopCriteria = opts.stopCriteria ? opts.stopCriteria : () => false;
-        this._fitnessFn = opts.fitnessFn;
-        this._selector = opts.selector;
-        this._crossover = opts.crossover;
-        this._mutator = opts.mutator ? opts.mutator : (_chromosome, done) => done();
-        this._lazyEval = opts.lazyEval;
-        this._steadyState = opts.steadyState;
-        this._random = opts.random ? opts.random : mulberry32();
+        this._opts = {
+            ...opts,
+            //Operators are called as methods of the algorithm
+            fitnessFn: opts.fitnessFn.bind(this),
+            selector: opts.selector.bind(this),
+            crossover: opts.crossover.bind(this),
+            mutator: opts.mutator && opts.mutator.bind(this),
+            stopCriteria: opts.stopCriteria && opts.stopCriteria.bind(this),
+            random: opts.random ? opts.random : mulberry32()
+        };
+        this._evolution = this._createEvolution(opts.population);
+    }
 
-        this._generation = 0;
-        this._memo = [this._population[0]];
-        this._currentLeader = this._population[0];
-        this._best = this._population[0];
+    protected _createEvolution(population: G[][]): Evolution<G> {
+        return new Evolution<G>({ ...this._opts, population }, (event, info) => {
+            this.emit(event, info);
+            if (event === 'generation')
+                this._deliver(info as GenerationInfo<G>);
+        });
+    }
+
+    /** Starts over from the current population. */
+    protected _startEvolution(): Evolution<G> {
+        if (this._running)
+            throw new Error('The algorithm is already running');
+        return this._evolution = this._createEvolution(this._evolution.population);
+    }
+
+    protected _deliver(info: GenerationInfo<G>): void {
+        //Without a reader nothing would ever leave the buffer
+        if (!this._ended && !this._aborted && this._hasReader())
+            this._full = !this.push(info);
     }
 
     _read(_size: number): void {
@@ -203,14 +182,19 @@ export class Algorithm<G = any> extends Readable {
      * after the current generation.
      *
      * If the algorithm is being read as a stream, the run waits for slow readers.
+     *
+     * Running again carries on from the current population, but only once the previous run
+     * is over. Until then the promise rejects, without an `error` event.
      */
     run(iterations?: number): Promise<RunInfo<G>> {
-        const result = this._iterate(iterations).then(() => {
-            const info: RunInfo<G> = {
-                leaders: this._memo,
-                solution: this._best as EvaluatedChromosome<G>
-            };
-            return this._finish(info);
+        let evolution: Evolution<G>;
+        try {
+            evolution = this._startEvolution();
+        } catch (e) {
+            return Promise.reject(e);
+        }
+        const result = this._iterate(evolution, iterations).then(() => {
+            return this._finish(evolution.result);
         }).catch((e): RunInfo<G> => {
             if (this.listenerCount('error') > 0) {
                 //The listener knows about it, so ignoring the returned promise is fine
@@ -224,101 +208,26 @@ export class Algorithm<G = any> extends Readable {
         return result;
     }
 
-    protected _iterate(iterations?: number): Promise<void> {
-        return new Promise<void>((resolve, reject) => {
-            const gen = this.generator();
-            let i = 0;
-
-            //Not a chain of nested promises, which would keep growing for as long as the algorithm runs
-            const next = (): void => {
-                try {
-                    if (this._aborted || i++ >= (iterations ?? Infinity))
-                        return resolve();
-                    const result = gen.next();
-                    if (result.done)
-                        return resolve();
-                    result.value.then(() => this._waitForReader()).then(next, reject);
-                } catch (e) {
-                    reject(e);
-                }
-            };
-
-            next();
-        });
+    protected async _iterate(evolution: Evolution<G>, iterations = Infinity): Promise<void> {
+        this._running = true;
+        try {
+            const generations = evolution.generations();
+            for (let i = 0; i < iterations && !this._aborted; i++) {
+                if ((await generations.next()).done)
+                    return;
+                await this._waitForReader();
+            }
+        } finally {
+            this._running = false;
+        }
     }
 
-    *generator(): Generator<Promise<GenerationInfo<G>>, void, unknown> {
-        this._generation = 0;
-        this._currentLeader = this._population[0];
-        this._best = this._population[0];
-        this._memo = [this._population[0]];
-
-        //This is to allow asynchronous generations in a synchronous pattern
-        let lastPromise: Promise<unknown> = Promise.resolve();
-
-        do {
-            const generation: Promise<GenerationInfo<G>> = lastPromise.then(nextTurn).then(() => {
-                const unevaluated = this._population.filter(c => !this._lazyEval || !c._evaluated);
-                return Promise.all(unevaluated.map(c => call<number>(done => this._fitnessFn(c, done)).then(fitness => {
-                    c._evaluated = true;
-                    c._fitness = fitness;
-                })));
-            }).then(() => {
-                const sortedPopulation = (this._population as EvaluatedChromosome<G>[]).slice().sort(byFitness);
-                const leader = sortedPopulation[sortedPopulation.length - 1];
-                this._currentLeader = leader;
-                this._memo.push(leader);
-                //On a tie the latest leader wins. The initial best has no fitness yet and is always replaced
-                if (!(leader._fitness < this._best._fitness!))
-                    this._best = leader;
-                this._population = sortedPopulation;
-                this.emit('evaluation', {
-                    leader,
-                    population: sortedPopulation
-                });
-
-                //Select new parents
-                return call<EvaluatedChromosome<G>[]>(done => this._selector(sortedPopulation, done, this._random));
-            }).then(parents => {
-                this.emit('selection', { parents });
-
-                const nOffsprings = this._steadyState ? parents.length : this._populationSize - parents.length;
-                //Perform crossover and mutation
-                return Promise.all(Array.from({ length: nOffsprings }, () => {
-                    return call<G[]>(done => this._crossover(parents, done, this._random)).then((offspring): Promise<Chromosome<G>> => {
-                        this.emit('crossover', { parents, offspring });
-                        return call<G[] | false | null>(done => this._mutator(offspring, done, this._random))
-                            .then(mutatedOffspring => mutatedOffspring ? mutatedOffspring : offspring);
-                    });
-                })).then(offsprings => {
-                    if (this._steadyState) {
-                        //Remove the worst individuals from the population
-                        this._population.splice(0, parents.length);
-                        this._population = this._population.concat(offsprings);
-                    } else
-                        this._population = (parents as Chromosome<G>[]).concat(offsprings);
-                    return parents;
-                });
-            }).then(parents => {
-                const event: GenerationInfo<G> = {
-                    generation: this._generation++,
-                    leader: this._currentLeader as EvaluatedChromosome<G>,
-                    parents,
-                    population: this._population
-                };
-
-                this.emit('generation', event);
-                //Without a reader nothing would ever leave the buffer
-                if (!this._ended && !this._aborted && this._hasReader())
-                    this._full = !this.push(event);
-                return event;
-            });
-            lastPromise = generation;
-            yield generation;
-        } while (!this._stopCriteria(this._currentLeader as EvaluatedChromosome<G>, this._population.slice()));
+    /** Evolves a generation each time one is requested, starting from the current population. */
+    async *generator(): AsyncGenerator<GenerationInfo<G>, void, unknown> {
+        yield* this._startEvolution().generations();
     }
 
     toString(): string {
-        return `Leaders: ${JSON.stringify(this._memo, null, 2)}`;
+        return `Leaders: ${JSON.stringify(this._evolution.result.leaders, null, 2)}`;
     }
 }
