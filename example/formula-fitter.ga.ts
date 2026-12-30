@@ -25,9 +25,9 @@ export default function (target: [number, number][], random = mulberry32()) {
         population,
         crossover: Crossovers.Uniform,
         selector: Selectors.Elitism(2),
-        mutator: function (dna, done, random) {
+        mutator: function (dna, random) {
             if (random() >= .1)
-                return done();
+                return;
             let i = Math.floor(random() * dna.length);
             if (random() < .5)
                 dna[i] += random() > .5 ? random() : -random();
@@ -36,9 +36,9 @@ export default function (target: [number, number][], random = mulberry32()) {
             } else {
                 dna.splice(i, 1);
             }
-            return done(null, dna);
+            return dna;
         },
-        fitnessFn: function (dna, done) {
+        fitnessFn: function (dna) {
             let diffSum = target.map(p => p[0]).map(x => {
                 return dna.reduce((prev, c, i) => {
                     return prev + c * Math.pow(x, i);
@@ -49,7 +49,7 @@ export default function (target: [number, number][], random = mulberry32()) {
 
             let rms = Math.sqrt(1 / dna.length * diffSum);
 
-            done(null, -rms);
+            return -rms;
         },
         stopCriteria: function (leader) {
             return Math.abs(leader._fitness) <= .05;

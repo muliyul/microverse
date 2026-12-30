@@ -1,4 +1,3 @@
-import { call } from './call';
 import { byFitness, evaluate, snapshot, unevaluated } from './fitness';
 import { mulberry32 } from './random';
 import type {
@@ -38,7 +37,7 @@ export class Evolution<G = any> {
     /** Expects valid options, `Algorithm` verifies them. */
     constructor(opts: AlgorithmOptions<G>, report: Report<G> = () => {}) {
         this._opts = opts;
-        this._mutator = opts.mutator ? opts.mutator : (_chromosome, done) => done();
+        this._mutator = opts.mutator ? opts.mutator : () => null;
         this._random = opts.random ? opts.random : mulberry32();
         this._report = report;
         this._population = opts.population.slice();
@@ -85,7 +84,7 @@ export class Evolution<G = any> {
         this._population = population;
         this._report('evaluation', { leader, population });
 
-        const parents = await call<EvaluatedChromosome<G>[]>(done => this._opts.selector(population, done, this._random));
+        const parents = await this._opts.selector(population, this._random);
         this._report('selection', { parents });
 
         const nOffsprings = this._opts.steadyState ? parents.length : this._size - parents.length;
@@ -100,11 +99,11 @@ export class Evolution<G = any> {
     }
 
     private async _reproduce(parents: EvaluatedChromosome<G>[]): Promise<Chromosome<G>> {
-        const crossed = await call<G[]>(done => this._opts.crossover(parents, done, this._random));
+        const crossed = await this._opts.crossover(parents, this._random);
         //Mutating a parent in place would change a chromosome that was already evaluated
         const offspring = (parents as G[][]).includes(crossed) ? unevaluated(crossed) : crossed;
         this._report('crossover', { parents, offspring });
-        const mutated = await call<G[] | false | null>(done => this._mutator(offspring, done, this._random));
+        const mutated = await this._mutator(offspring, this._random);
         return mutated ? mutated : offspring;
     }
 }

@@ -22,7 +22,7 @@ describe('Fitness', function () {
     it('Should skip evaluated chromosomes only when lazy', async function () {
         let population = (): Chromosome<number>[] => [Object.assign([1], {_fitness: 50, _evaluated: true}), [2]];
         let evaluateAll = (lazyEval: boolean) =>
-            evaluate(population(), (c, done) => done(null, c[0]), lazyEval);
+            evaluate(population(), c => c[0], lazyEval);
         expect((await evaluateAll(false)).map(c => c._fitness)).toEqual([1, 2]);
         expect((await evaluateAll(true)).map(c => c._fitness)).toEqual([2, 50]);
     });

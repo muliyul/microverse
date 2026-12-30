@@ -1,5 +1,5 @@
-/** Node-style callback. Call with no arguments to signal "no result". */
-export type Callback<T> = (error?: any, result?: T) => void;
+/** Operators return their result, or a promise for it. They fail by throwing or rejecting. */
+export type MaybePromise<T> = T | PromiseLike<T>;
 
 /** Returns a number from 0 (inclusive) to 1 (exclusive), like `Math.random`. */
 export type Random = () => number;
@@ -12,22 +12,20 @@ export type Chromosome<G = any> = G[] & {
 
 export type EvaluatedChromosome<G = any> = Chromosome<G> & { _fitness: number };
 
-export type FitnessFn<G = any> = (chromosome: Chromosome<G>, done: Callback<number>) => void;
+export type FitnessFn<G = any> = (chromosome: Chromosome<G>) => MaybePromise<number>;
 
 export type Selector<G = any> = (
     population: EvaluatedChromosome<G>[],
-    done: Callback<EvaluatedChromosome<G>[]>,
     random: Random
-) => void;
+) => MaybePromise<EvaluatedChromosome<G>[]>;
 
-export type Crossover<G = any> = (parents: EvaluatedChromosome<G>[], done: Callback<G[]>, random: Random) => void;
+export type Crossover<G = any> = (parents: EvaluatedChromosome<G>[], random: Random) => MaybePromise<G[]>;
 
-/** Pass a falsy result to leave the chromosome unchanged. */
+/** Return the mutated chromosome, or nothing (or a falsy value) to keep the one that was passed in. */
 export type Mutator<G = any> = (
     chromosome: Chromosome<G>,
-    done: Callback<G[] | false | null>,
     random: Random
-) => void;
+) => MaybePromise<G[] | false | null | void>;
 
 /** Synchronous; return a truthy value to stop the algorithm. */
 export type StopCriteria<G = any> = (leader: EvaluatedChromosome<G>, population: Chromosome<G>[]) => unknown;
