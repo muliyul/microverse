@@ -20,6 +20,9 @@ Type definitions are included. In CommonJS use `let {Algorithm, Operators} = req
 * `generator()` is an async generator: use `for await`, or `(await gen.next()).value` (used to be `await gen.next().value`).
 * Calling `run()` while a previous run is still going rejects (used to corrupt both runs).
 * `Algorithm` no longer has undocumented fields such as `_population` and `_best`, use the events and the result of `run()`.
+* The initial population is copied, so the arrays you pass in are never modified or scored.
+* `leaders` and `solution` are copies that keep the fitness each leader had when it led, so they are not the same objects as the leaders in events. A later `NaN` fitness no longer replaces the best solution.
+* An offspring that is one of the parents is copied before it is mutated.
 * `Variable` crossover creates offspring of 1 to `2n - 1` genes (used to be `n` to `2n - 1`, padded with `undefined`).
 * `SinglePoint` and `DoublePoint` only cut where both parents have genes, so offspring of parents with different lengths take the length of one of them.
 

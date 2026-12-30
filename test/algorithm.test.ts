@@ -360,6 +360,38 @@ describe('Algorithm', function () {
         expect(populations[2].every(c => c[0] >= 3)).toBe(true);
     });
 
+    it('Should leave the given population alone', async function () {
+        let population = [[1], [2], [3], [4]];
+        await createAlgorithm({population}).run(2);
+        expect(population.map(c => Object.keys(c))).toEqual([['0'], ['0'], ['0'], ['0']]);
+
+        //Scores left by anything else are not reused
+        let scored = population.map(c => Object.assign([...c], {_fitness: 100, _evaluated: true}));
+        let {solution} = await createAlgorithm({
+            population: scored,
+            lazyEval: true,
+            fitnessFn: (c, done) => done(null, -c[0])
+        }).run(1);
+        expect([...solution]).toEqual([1]);
+        expect(solution._fitness).toBe(-1);
+        expect(scored[0]._fitness).toBe(100);
+    });
+
+    it('Should evaluate survivors only once across runs with lazyEval', async function () {
+        let evaluated = 0;
+        let alg = createAlgorithm({
+            lazyEval: true,
+            fitnessFn: (c, done) => {
+                evaluated++;
+                done(null, c[0]);
+            }
+        });
+        await alg.run(1);
+        await alg.run(1);
+        //4 to begin with, and then the 2 offspring
+        expect(evaluated).toBe(6);
+    });
+
     it('Should return native promises', async function () {
         let alg = createAlgorithm();
         expect(alg.generator().next()).toBeInstanceOf(Promise);

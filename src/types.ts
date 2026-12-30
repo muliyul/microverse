@@ -33,7 +33,7 @@ export type Mutator<G = any> = (
 export type StopCriteria<G = any> = (leader: EvaluatedChromosome<G>, population: Chromosome<G>[]) => unknown;
 
 export interface AlgorithmOptions<G = any> {
-    /** Initial population, must contain more than 2 chromosomes. */
+    /** Initial population, must contain more than 2 chromosomes. It is copied, not modified. */
     population: G[][];
     /** Lowest fitness is `-Infinity`, highest is `Infinity`. */
     fitnessFn: FitnessFn<G>;
@@ -75,9 +75,9 @@ export interface GenerationInfo<G = any> {
 }
 
 export interface RunInfo<G = any> {
-    /** The initial chromosome followed by the leader of each generation. */
+    /** Copies of the initial chromosome and the leader of each generation, with the fitness it led with. */
     leaders: Chromosome<G>[];
-    /** The fittest chromosome found across all generations. */
+    /** The leader with the highest fitness across all generations, one of `leaders`. */
     solution: EvaluatedChromosome<G>;
 }
 

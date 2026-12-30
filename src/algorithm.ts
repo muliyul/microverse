@@ -1,6 +1,7 @@
 /// <reference types="node" preserve="true" />
 import { Readable } from 'stream';
 import { Evolution, nextTurn } from './evolution';
+import { unevaluated } from './fitness';
 import { mulberry32 } from './random';
 import type { AlgorithmEvents, AlgorithmOptions, GenerationInfo, RunInfo } from './types';
 
@@ -48,7 +49,8 @@ export class Algorithm<G = any> extends Readable {
             stopCriteria: opts.stopCriteria && opts.stopCriteria.bind(this),
             random: opts.random ? opts.random : mulberry32()
         };
-        this._evolution = this._createEvolution(opts.population);
+        //The caller's chromosomes are left alone, they might be used by another algorithm
+        this._evolution = this._createEvolution(opts.population.map(c => unevaluated(c)));
     }
 
     protected _createEvolution(population: G[][]): Evolution<G> {
