@@ -22,10 +22,12 @@ namespace microverse {
     export type FitnessBatchFn<G = any> = types.FitnessBatchFn<G>;
     export type FitnessFn<G = any> = types.FitnessFn<G>;
     export type FitnessOptions<G = any> = types.FitnessOptions<G>;
+    export type FitnessStats = types.FitnessStats;
     export type GenerationInfo<G = any> = types.GenerationInfo<G>;
     export type Mutator<G = any> = types.Mutator<G>;
     export type Random = types.Random;
     export type RunInfo<G = any> = types.RunInfo<G>;
+    export type RunState = types.RunState;
     export type SelectionInfo<G = any> = types.SelectionInfo<G>;
     export type Selector<G = any> = types.Selector<G>;
     export type SteadyStateOptions<G = any> = types.SteadyStateOptions<G>;

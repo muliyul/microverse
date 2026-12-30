@@ -108,7 +108,10 @@ The crossover, selector, mutator, fitnessFn and fitnessBatchFn may return their 
 * mutator: `function (chromosome, random)` (optional, default: none) - returns the mutated chromosome, or nothing to keep the one it was given (which may be modified in place).
 * fitnessFn: `function (chromosome)` (required, unless there is a `fitnessBatchFn`) - returns the fitness value for this chromosome. Lowest fitness `-Infinity`, highest fitness `Infinity`. To reverse this effect (in case of Error measurements like RMS) just prepend the negative sign `return -fitness`. A missing or `NaN` fitness counts as the worst.
 * fitnessBatchFn: `function (chromosomes)` (instead of `fitnessFn`) - scores many chromosomes with one call, and returns an array (or typed array) with their fitness in the same order. It is called once per generation, with `lazyEval` only for the chromosomes that have no fitness yet. See [scoring on the GPU](#scoring-on-the-gpu).
-* stopCriteria: `function (leader, population)` (optional, default: `(leader, population) => false`) - A synchronous stop criteria to evaluate for each generation (truthy or falsely).
+* stopCriteria: `function (leader, population, state)` (optional, default: `() => false`) - A synchronous stop criteria to evaluate for each generation (truthy or falsely). `population` is the next one, so offspring in it have no fitness yet. `state` describes the run so far, for example `(leader, population, state) => state.runDuration > 5000 || state.fitnessStdDev < .01`:
+  * generation: starts from 0 in each run.
+  * runDuration: milliseconds since the run started, including the time it waited for readers.
+  * fitnessMean, fitnessMedian, fitnessVariance, fitnessStdDev: of the population the leader was in. Chromosomes with an infinite, missing or `NaN` fitness are left out, and without any others these are `NaN`.
 * steadyState: `Boolean | Object` (optional, default: `false`) - keeps most of the population in each generation, instead of only the parents ([steady-state](http://www.obitko.com/tutorials/genetic-algorithms/selection.php) selection). `true` replaces the worst chromosomes, as many as there are parents. For more control pass an object, for example `{replace: .2, survivors: Selectors.Roulette}`:
   * replace: `Number` (required) - the part of the population to replace with offspring, between `0` and `1` (both exclusive). `0.2` replaces 20%, whatever the number of parents. At least one chromosome is replaced, and at least one survives. Chromosomes kept by `elitism` are never replaced, even if that leaves less to replace.
   * survivors: `function (count)` (optional, default: `Selectors.Truncation`, which replaces the worst) - returns the selector that picks who survives. Pass one of the `Selectors` without calling it, or a function like `count => (population, random) => [...]`. Nobody survives twice: the selector is called again with the chromosomes that were not picked yet, until there are enough.
@@ -180,18 +183,22 @@ Shaders calculate with 32 bit floats, so the fitness is slightly different than 
     
     let {Crossovers, Selectors} = Operators;
     let {SinglePoint, DoublePoint, Uniform, Arithmetic} = Crossovers;
-    let {Truncation, Roulette, Rank} = Selectors;
+    let {Truncation, Roulette, Rank, Tournament, UniformRandom, StochasticUniversal} = Selectors;
     
     //Returns a selector function that selects 
     //2 parents based on the Roulette Wheel algorithm.
     let rws = Roulette(2);
+    
+    //Returns a selector function that selects 2 parents,
+    //each of them the fittest of 3 random chromosomes (2 by default).
+    let tournament = Tournament(2, 3);
     
     //Returns a crossover function that spreads
     //parents traits evenly across a new offspring
     let uxo = Uniform;
 ```
 
-Note: Read more about [crossovers](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) and [selectors](http://www.obitko.com/tutorials/genetic-algorithms/selection.php). 
+Note: Read more about [crossovers](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) and [selectors](http://www.obitko.com/tutorials/genetic-algorithms/selection.php), including [tournament](https://en.wikipedia.org/wiki/Tournament_selection) and [stochastic universal](https://en.wikipedia.org/wiki/Stochastic_universal_sampling) selection.
 
 ## TODO
 - [x] Stream / Generator support as population output. 

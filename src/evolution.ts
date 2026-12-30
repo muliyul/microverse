@@ -1,4 +1,4 @@
-import { byFitness, evaluate, snapshot, unevaluated } from './fitness';
+import { byFitness, evaluate, fitnessStats, snapshot, unevaluated } from './fitness';
 import { Operators } from './operators';
 import { mulberry32 } from './random';
 import type {
@@ -6,6 +6,7 @@ import type {
     AlgorithmOptions,
     Chromosome,
     EvaluatedChromosome,
+    FitnessStats,
     GenerationInfo,
     Mutator,
     Random,
@@ -50,6 +51,8 @@ export class Evolution<G = any> {
     private readonly _leaders: Chromosome<G>[];
     private _population: Chromosome<G>[];
     private _best: Chromosome<G>;
+    /** Of the latest generation, only the stop criteria needs it */
+    private _stats: FitnessStats | undefined;
 
     /** Expects valid options, `Algorithm` verifies them. */
     constructor(opts: AlgorithmOptions<G>, report: Report<G> = () => {}) {
@@ -81,14 +84,20 @@ export class Evolution<G = any> {
      */
     async *generations(): AsyncGenerator<GenerationInfo<G>, void, unknown> {
         const { stopCriteria } = this._opts;
-        let generation = 0;
-        let leader: EvaluatedChromosome<G>;
-        do {
+        const start = performance.now();
+        for (let generation = 0; ; generation++) {
             await nextTurn();
-            const info = await this._evolve(generation++);
-            leader = info.leader;
+            const info = await this._evolve(generation);
+            //Whoever receives the info may change it
+            const { leader } = info;
             yield info;
-        } while (!(stopCriteria && stopCriteria(leader, this._population.slice())));
+            if (stopCriteria && stopCriteria(leader, this._population.slice(), {
+                generation,
+                runDuration: performance.now() - start,
+                ...this._stats!
+            }))
+                return;
+        }
     }
 
     private async _evolve(generation: number): Promise<GenerationInfo<G>> {
@@ -101,6 +110,8 @@ export class Evolution<G = any> {
         if (generation === 0 || byFitness(record, this._best) >= 0)
             this._best = record;
         this._population = population;
+        if (this._opts.stopCriteria)
+            this._stats = fitnessStats(population);
         this._report('evaluation', { leader, population });
 
         const parents = await this._opts.selector(population, this._random);

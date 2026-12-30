@@ -41,8 +41,31 @@ export type Mutator<G = any> = (
     random: Random
 ) => MaybePromise<G[] | false | null | void>;
 
-/** Synchronous; return a truthy value to stop the algorithm. */
-export type StopCriteria<G = any> = (leader: EvaluatedChromosome<G>, population: Chromosome<G>[]) => unknown;
+/** Describes the finite fitness values of an evaluated population. `NaN` when there are none. */
+export interface FitnessStats {
+    fitnessMean: number;
+    fitnessMedian: number;
+    fitnessVariance: number;
+    fitnessStdDev: number;
+}
+
+/** The state of a run after a generation. The fitness is that of the population the leader was in. */
+export interface RunState extends FitnessStats {
+    /** Starts from 0 in each run, same as in the `generation` event. */
+    generation: number;
+    /** Milliseconds since the run started, including the time it waited for readers. */
+    runDuration: number;
+}
+
+/**
+ * Synchronous; return a truthy value to stop the algorithm.
+ * The population is the next one, offspring in it have not been evaluated yet.
+ */
+export type StopCriteria<G = any> = (
+    leader: EvaluatedChromosome<G>,
+    population: Chromosome<G>[],
+    state: RunState
+) => unknown;
 
 export interface SteadyStateOptions<G = any> {
     /**
