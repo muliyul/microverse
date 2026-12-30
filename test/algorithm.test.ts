@@ -6,7 +6,7 @@ import {StringOptimizer} from '../example';
 
 let {Crossovers, Selectors} = Operators;
 
-function createAlgorithm(opts: Partial<AlgorithmOptions<number>> = {}) {
+function createAlgorithm(opts: Partial<Extract<AlgorithmOptions<number>, {fitnessFn: unknown}>> = {}) {
     return new Algorithm<number>({
         population: [[1], [2], [3], [4]],
         crossover: Crossovers.Uniform,
@@ -457,5 +457,47 @@ describe('Algorithm', function () {
         });
         await alg.run(1);
         expect([...contexts][0]).toBe(alg);
+    });
+
+    it('Should score the whole population with a single call to fitnessBatchFn', async function () {
+        let sizes: number[] = [];
+        let contexts = new Set<unknown>();
+        let alg = new Algorithm<number>({
+            population: [[1], [4], [2], [3]],
+            crossover: () => [7],
+            selector: Selectors.Elitism(2),
+            lazyEval: true,
+            fitnessBatchFn: async function (this: unknown, chromosomes) {
+                contexts.add(this);
+                sizes.push(chromosomes.length);
+                return chromosomes.map(c => c[0]);
+            }
+        });
+        let {leaders} = await alg.run(2);
+        expect(leaders.slice(1).map(c => c._fitness)).toEqual([4, 7]);
+        //The parents survive, and keep their fitness
+        expect(sizes).toEqual([4, 2]);
+        expect([...contexts][0]).toBe(alg);
+    });
+
+    it('Should reject when the fitnessBatchFn throws', async function () {
+        let alg = new Algorithm<number>({
+            population: [[1], [2], [3]],
+            crossover: Crossovers.Uniform,
+            selector: Selectors.Elitism(2),
+            fitnessBatchFn: () => { throw new Error('boom'); }
+        });
+        await expect(alg.run(1)).rejects.toThrow('boom');
+    });
+
+    it('Should not accept both fitnessFn and fitnessBatchFn', function () {
+        // @ts-expect-error only one of them is allowed
+        expect(() => new Algorithm<number>({
+            population: [[1], [2], [3]],
+            crossover: Crossovers.Uniform,
+            selector: Selectors.Elitism(2),
+            fitnessFn: c => c[0],
+            fitnessBatchFn: chromosomes => chromosomes.map(c => c[0])
+        })).toThrow('not both');
     });
 });

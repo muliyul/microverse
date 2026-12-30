@@ -4,7 +4,7 @@ import {Evolution, type Report} from '../src/evolution';
 
 let {Crossovers, Selectors} = Operators;
 
-function createEvolution(opts: Partial<AlgorithmOptions<number>> = {}, report?: Report<number>) {
+function createEvolution(opts: Partial<Extract<AlgorithmOptions<number>, {fitnessFn: unknown}>> = {}, report?: Report<number>) {
     return new Evolution<number>({
         population: [[1], [2], [3], [4]],
         crossover: Crossovers.Uniform,

@@ -19,7 +19,9 @@ namespace microverse {
     export type CrossoverInfo<G = any> = types.CrossoverInfo<G>;
     export type EvaluatedChromosome<G = any> = types.EvaluatedChromosome<G>;
     export type EvaluationInfo<G = any> = types.EvaluationInfo<G>;
+    export type FitnessBatchFn<G = any> = types.FitnessBatchFn<G>;
     export type FitnessFn<G = any> = types.FitnessFn<G>;
+    export type FitnessOptions<G = any> = types.FitnessOptions<G>;
     export type GenerationInfo<G = any> = types.GenerationInfo<G>;
     export type Mutator<G = any> = types.Mutator<G>;
     export type Random = types.Random;

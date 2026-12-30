@@ -14,6 +14,20 @@ export type EvaluatedChromosome<G = any> = Chromosome<G> & { _fitness: number };
 
 export type FitnessFn<G = any> = (chromosome: Chromosome<G>) => MaybePromise<number>;
 
+/** Scores many chromosomes at once, returns their fitness in the same order. */
+export type FitnessBatchFn<G = any> = (chromosomes: Chromosome<G>[]) => MaybePromise<ArrayLike<number>>;
+
+/** Exactly one of the two. Lowest fitness is `-Infinity`, highest is `Infinity`. */
+export type FitnessOptions<G = any> = {
+    /** Scores one chromosome. */
+    fitnessFn: FitnessFn<G>;
+    fitnessBatchFn?: undefined;
+} | {
+    fitnessFn?: undefined;
+    /** Called once per generation with every chromosome that needs a score, for scoring on a GPU or in workers. */
+    fitnessBatchFn: FitnessBatchFn<G>;
+};
+
 export type Selector<G = any> = (
     population: EvaluatedChromosome<G>[],
     random: Random
@@ -30,11 +44,9 @@ export type Mutator<G = any> = (
 /** Synchronous; return a truthy value to stop the algorithm. */
 export type StopCriteria<G = any> = (leader: EvaluatedChromosome<G>, population: Chromosome<G>[]) => unknown;
 
-export interface AlgorithmOptions<G = any> {
+export type AlgorithmOptions<G = any> = FitnessOptions<G> & {
     /** Initial population, must contain more than 2 chromosomes. It is copied, not modified. */
     population: G[][];
-    /** Lowest fitness is `-Infinity`, highest is `Infinity`. */
-    fitnessFn: FitnessFn<G>;
     selector: Selector<G>;
     crossover: Crossover<G>;
     mutator?: Mutator<G>;
@@ -48,7 +60,7 @@ export interface AlgorithmOptions<G = any> {
      * Use `mulberry32(seed)` for reproducible runs.
      */
     random?: Random;
-}
+};
 
 export interface EvaluationInfo<G = any> {
     leader: EvaluatedChromosome<G>;
