@@ -30,6 +30,7 @@ namespace microverse {
     export type RunState = types.RunState;
     export type SelectionInfo<G = any> = types.SelectionInfo<G>;
     export type Selector<G = any> = types.Selector<G>;
+    export type SteadyStateOptions<G = any> = types.SteadyStateOptions<G>;
     export type StopCriteria<G = any> = types.StopCriteria<G>;
 }
 

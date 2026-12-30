@@ -408,6 +408,15 @@ describe('Algorithm', function () {
             expect(() => createAlgorithm({elitism}), String(elitism)).not.toThrow();
     });
 
+    it('Should only accept a fraction and a selector factory as steadyState', function () {
+        for (let replace of [-.1, 0, 1, 2, NaN, undefined as any])
+            expect(() => createAlgorithm({steadyState: {replace}}), String(replace)).toThrow('steadyState.replace');
+        let survivors = 'Roulette' as any;
+        expect(() => createAlgorithm({steadyState: {replace: .5, survivors}})).toThrow('steadyState.survivors');
+        for (let steadyState of [true, false, undefined, {replace: .5}, {replace: .5, survivors: Selectors.Rank}])
+            expect(() => createAlgorithm({steadyState})).not.toThrow();
+    });
+
     it('Should return native promises', async function () {
         let alg = createAlgorithm();
         expect(alg.generator().next()).toBeInstanceOf(Promise);

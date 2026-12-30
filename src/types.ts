@@ -67,6 +67,20 @@ export type StopCriteria<G = any> = (
     state: RunState
 ) => unknown;
 
+export interface SteadyStateOptions<G = any> {
+    /**
+     * The part of the population to replace with offspring in each generation, between 0 and 1 (both exclusive).
+     * At least one chromosome is replaced, and at least one survives.
+     */
+    replace: number;
+    /**
+     * Creates the selector that picks who survives, such as `Selectors.Roulette`. `Selectors.Truncation` by default,
+     * which replaces the worst. Chromosomes only survive once, so the selector is called again with the ones that
+     * were not picked yet, until there are enough.
+     */
+    survivors?: (count: number) => Selector<G>;
+}
+
 export type AlgorithmOptions<G = any> = FitnessOptions<G> & {
     /** Initial population, must contain more than 2 chromosomes. It is copied, not modified. */
     population: G[][];
@@ -76,8 +90,11 @@ export type AlgorithmOptions<G = any> = FitnessOptions<G> & {
     stopCriteria?: StopCriteria<G>;
     /** Evaluate each solution only once. */
     lazyEval?: boolean;
-    /** Replace only the worst individuals in each generation. */
-    steadyState?: boolean;
+    /**
+     * Replace only some of the population in each generation. With `true` these are the worst,
+     * as many as there are parents.
+     */
+    steadyState?: boolean | SteadyStateOptions<G>;
     /**
      * The part of the population that always survives, whatever the selector does: from 0 (inclusive, the default)
      * to 1 (exclusive). `0.1` keeps the fittest 10%. Anything above 0 keeps at least the leader.
