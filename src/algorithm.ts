@@ -1,7 +1,5 @@
 /// <reference types="node" preserve="true" />
 import { Readable } from 'stream';
-import { promisify } from 'util';
-import async = require('async');
 import type {
     AlgorithmEvents,
     AlgorithmOptions,
@@ -17,13 +15,18 @@ import type {
     StopCriteria
 } from './types';
 
-type Iteratee<T, R> = (item: T, done: Callback<R>) => void;
+/** Calls an operator that reports through a `done` callback, also rejects when it throws. */
+function call<A, R>(fn: (arg: A, done: Callback<R>) => void, arg: A): Promise<R> {
+    return new Promise((resolve, reject) => {
+        fn(arg, (error, result) => error ? reject(error) : resolve(result as R));
+    });
+}
 
-const filter = promisify(async.filter as any) as <T>(items: T[], fn: Iteratee<T, boolean>) => Promise<T[]>;
-const each = promisify(async.each as any) as <T>(items: T[], fn: Iteratee<T, unknown>) => Promise<void>;
-const sortBy = promisify(async.sortBy as any) as <T>(items: T[], fn: Iteratee<T, number>) => Promise<T[]>;
-const times = promisify(async.times as any) as <T>(n: number, fn: Iteratee<number, T>) => Promise<T[]>;
-const nextTick = promisify(async.nextTick as any) as <A, R>(fn: Iteratee<A, R>, arg: A) => Promise<R>;
+/** Ascending. Chromosomes without a usable fitness are the worst. */
+function byFitness(a: Chromosome, b: Chromosome): number {
+    const [x, y] = [a, b].map(c => c._fitness == null || Number.isNaN(c._fitness) ? -Infinity : c._fitness);
+    return x < y ? -1 : x > y ? 1 : 0;
+}
 
 /** Lets timers and I/O run between generations, promises alone would block them for the whole run. */
 const nextTurn = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -251,26 +254,13 @@ export class Algorithm<G = any> extends Readable {
 
         do {
             const generation: Promise<GenerationInfo<G>> = lastPromise.then(nextTurn).then(() => {
-                return filter(this._population, (c, done) => {
-                    //Filter out the evaluated chromosomes
-                    done(null, this._lazyEval ? !c._evaluated : true);
-                });
-            }).then(unevaluated => {
-                //Evaluate the rest
-                return each(unevaluated, (c, done) => {
-                    this._fitnessFn(c, (e, fitness) => {
-                        if (e) return done(e);
-                        c._evaluated = true;
-                        done(null, c._fitness = fitness);
-                    });
-                });
+                const unevaluated = this._population.filter(c => !this._lazyEval || !c._evaluated);
+                return Promise.all(unevaluated.map(c => call<Chromosome<G>, number>((c, done) => this._fitnessFn(c, done), c).then(fitness => {
+                    c._evaluated = true;
+                    c._fitness = fitness;
+                })));
             }).then(() => {
-                //Sort the population
-                return sortBy(
-                    this._population as EvaluatedChromosome<G>[],
-                    (c, done) => done(null, c._fitness)
-                );
-            }).then(sortedPopulation => {
+                const sortedPopulation = (this._population as EvaluatedChromosome<G>[]).slice().sort(byFitness);
                 const leader = sortedPopulation[sortedPopulation.length - 1];
                 this._currentLeader = leader;
                 this._memo.push(leader);
@@ -284,19 +274,19 @@ export class Algorithm<G = any> extends Readable {
                 });
 
                 //Select new parents
-                return nextTick(this._selector, sortedPopulation);
+                return call(this._selector, sortedPopulation);
             }).then(parents => {
                 this.emit('selection', { parents });
 
                 const nOffsprings = this._steadyState ? parents.length : this._populationSize - parents.length;
                 //Perform crossover and mutation
-                return times<Chromosome<G>>(nOffsprings, (_i, done) => {
-                    nextTick(this._crossover, parents).then(offspring => {
+                return Promise.all(Array.from({ length: nOffsprings }, () => {
+                    return call(this._crossover, parents).then((offspring): Promise<Chromosome<G>> => {
                         this.emit('crossover', { parents, offspring });
-                        return nextTick(this._mutator, offspring)
+                        return call(this._mutator, offspring)
                             .then(mutatedOffspring => mutatedOffspring ? mutatedOffspring : offspring);
-                    }).then(offspring => done(null, offspring), done);
-                }).then(offsprings => {
+                    });
+                })).then(offsprings => {
                     if (this._steadyState) {
                         //Remove the worst individuals from the population
                         this._population.splice(0, parents.length);

@@ -1,6 +1,5 @@
 import {pipeline, Writable} from 'stream';
 import {promisify} from 'util';
-import * as async from 'async';
 import {describe, expect, it} from 'vitest';
 import {Algorithm, Operators, type AlgorithmOptions, type Callback, type GenerationInfo} from '../src';
 import {StringOptimizer} from '../example';
@@ -202,9 +201,8 @@ describe('Algorithm', function () {
         );
     });
 
-    it('Should leave the global Promise and the async module alone', function () {
+    it('Should leave the global Promise alone', function () {
         expect((async () => {})().constructor).toBe(Promise);
-        expect(async).not.toHaveProperty('filterPromise');
     });
 
     describe('Stream', function () {
@@ -370,5 +368,42 @@ describe('Algorithm', function () {
         setTimeout(() => alg.destroy(), 5);
         await alg.run();
         expect(generations).toBeLessThan(20000);
+    });
+
+    ['fitnessFn', 'selector', 'crossover', 'mutator'].forEach(operator => {
+        it(`Should reject when the ${operator} throws`, async function () {
+            let alg = createAlgorithm({[operator]: () => { throw new Error('boom'); }});
+            await expect(alg.run(1)).rejects.toThrow('boom');
+        });
+    });
+
+    it('Should treat a missing or NaN fitness as the worst', async function () {
+        for (let invalid of [NaN, undefined]) {
+            for (let position of [0, 1, 2, 3]) {
+                let order: number[] = [];
+                let population = [[3], [1], [2]];
+                population.splice(position, 0, [9]);
+                let alg = createAlgorithm({
+                    population,
+                    fitnessFn: (c, done) => done(null, c[0] === 9 ? invalid : c[0])
+                });
+                alg.once('evaluation', info => order = info.population.map(c => c[0]));
+                let info = await alg.run(1);
+                expect(order).toEqual([9, 1, 2, 3]);
+                expect(info.solution[0]).toBe(3);
+            }
+        }
+    });
+
+    it('Should call fitnessFn as a method of the algorithm', async function () {
+        let contexts = new Set<unknown>();
+        let alg = createAlgorithm({
+            fitnessFn: function (this: unknown, c, done) {
+                contexts.add(this);
+                done(null, c[0]);
+            }
+        });
+        await alg.run(1);
+        expect([...contexts][0]).toBe(alg);
     });
 });
