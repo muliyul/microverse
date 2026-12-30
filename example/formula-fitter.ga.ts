@@ -1,21 +1,18 @@
-let bluebird = require('bluebird');
-let {Algorithm, Operators} = require('../src');
+import {Algorithm, Operators} from '../src';
 let {Crossovers, Selectors} = Operators;
-let async = require('async');
-bluebird.promisifyAll(async, {suffix: 'Promise'});
 
-function derivative(poly, n = 1) {
+function derivative(poly: number[], n = 1) {
     for (let i = 0; i < n; i++)
         poly = poly.map((c, i) => c * i).slice(1);
     return poly;
 }
 
-module.exports = function (target) {
+export = function (target: [number, number][]) {
     let dnaLength = 5;
-    let population = [];
+    let population: number[][] = [];
 
     for (let i = 0; i < 10; i++) {
-        let dna = [];
+        let dna: number[] = [];
         for (let j = 0; j < Math.ceil(Math.random() * dnaLength); j++) {
             let coeff = Math.random() > .5 ? 1 : -1 * Math.ceil(Math.random() * 3);
             dna.push(coeff);
@@ -53,7 +50,7 @@ module.exports = function (target) {
 
             done(null, -rms);
         },
-        stopCriteria: function (leader, population) {
+        stopCriteria: function (leader) {
             return Math.abs(leader._fitness) <= .05;
         }
     });

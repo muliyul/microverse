@@ -1,0 +1,33 @@
+import { Algorithm as AlgorithmClass } from './algorithm';
+import { Operators } from './operators';
+import type * as types from './types';
+
+const microverse = {
+    Algorithm: AlgorithmClass,
+    Operators
+};
+
+//Type-only namespace, so that types can be imported alongside `export =`
+namespace microverse {
+    export type Algorithm<G = any> = AlgorithmClass<G>;
+    export type AlgorithmEvents<G = any> = types.AlgorithmEvents<G>;
+    export type AlgorithmOptions<G = any> = types.AlgorithmOptions<G>;
+    export type Callback<T> = types.Callback<T>;
+    export type Chromosome<G = any> = types.Chromosome<G>;
+    export type Crossover<G = any> = types.Crossover<G>;
+    export type CrossoverInfo<G = any> = types.CrossoverInfo<G>;
+    export type EvaluatedChromosome<G = any> = types.EvaluatedChromosome<G>;
+    export type EvaluationInfo<G = any> = types.EvaluationInfo<G>;
+    export type FitnessFn<G = any> = types.FitnessFn<G>;
+    export type GenerationInfo<G = any> = types.GenerationInfo<G>;
+    export type Mutator<G = any> = types.Mutator<G>;
+    export type RunInfo<G = any> = types.RunInfo<G>;
+    export type SelectionInfo<G = any> = types.SelectionInfo<G>;
+    export type Selector<G = any> = types.Selector<G>;
+    export type StopCriteria<G = any> = types.StopCriteria<G>;
+}
+
+//Never runs: lets node detect the named exports when imported from an ES module
+0 && (module.exports = { Algorithm: microverse, Operators: microverse });
+
+export = microverse;

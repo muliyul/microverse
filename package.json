@@ -2,10 +2,18 @@
   "name": "microverse",
   "version": "1.1.0",
   "description": "A library for quickly prototyping genetic algorithms for nodejs",
-  "main": "src/index.js",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "repository": "https://github.com/muliyul/microverse.git",
   "scripts": {
-    "test": "mocha"
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "pretest": "npm run typecheck",
+    "test": "mocha --require tsx/cjs \"test/**/*.ts\"",
+    "prepare": "npm run build"
   },
   "keywords": [
     "genetic",
@@ -19,11 +27,18 @@
   },
   "license": "ISC",
   "dependencies": {
+    "@types/bluebird": "^3.5.42",
+    "@types/node": "*",
     "async": "^2.1.5",
     "bluebird": "^3.5.0"
   },
   "devDependencies": {
+    "@types/async": "^2.4.2",
+    "@types/chai": "^3.5.2",
+    "@types/mocha": "^10.0.10",
     "chai": "^3.5.0",
-    "mocha": "^3.2.0"
+    "mocha": "^3.2.0",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2"
   }
 }

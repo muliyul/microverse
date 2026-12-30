@@ -1,13 +1,17 @@
-let selectors = {
-    Elitism: function (nParents) {
-        return (population, done) => {
+import type { Callback } from './types';
+
+type Scored = { _fitness: number };
+
+const selectors = {
+    Elitism: function (nParents: number) {
+        return <T>(population: T[], done: Callback<T[]>): void => {
             done(null, population.slice(-nParents));
         }
     },
-    Roulette: function (nParents) {
-        return function (population, done) {
+    Roulette: function (nParents: number) {
+        return function <T extends Scored>(population: T[], done: Callback<T[]>): void {
             let totFit = population.reduce((prev, c) => prev + c._fitness, 0);
-            let parents = [];
+            let parents: T[] = [];
             for (let i = 0; i < nParents; i++) {
                 let sum = 0;
                 let rFit = Math.random() * totFit;
@@ -23,19 +27,19 @@ let selectors = {
             done(null, parents);
         }
     },
-    Rank: function (nParents) {
-        return function (population, done) {
+    Rank: function (nParents: number) {
+        return function <T extends Scored>(population: T[], done: Callback<T[]>): void {
             for (let i = 0; i < population.length; i++) {
                 population[i]._fitness = i + 1;
             }
 
-            this.Roulette(nParents)(population, done);
-        }.bind(selectors);
+            selectors.Roulette(nParents)(population, done);
+        };
     }
 };
 
-let crossovers = {
-    SinglePoint: function (parents, done) {
+const crossovers = {
+    SinglePoint: function <G>(parents: G[][], done: Callback<G[]>): void {
         try {
             let dnaLength = parents[0].length;
             //Select 2 distinct parents at random
@@ -44,7 +48,7 @@ let crossovers = {
             do {
                 p2 = parents[Math.floor(Math.random() * parents.length)];
             } while (p1 === p2);
-            let dna = [];
+            let dna: G[] = [];
             let singlePoint = Math.floor(Math.random() * dnaLength);
             for (let i = 0; i < singlePoint; i++) {
                 dna.push(p1[i]);
@@ -57,7 +61,7 @@ let crossovers = {
             done(e);
         }
     },
-    DoublePoint: function (parents, done) {
+    DoublePoint: function <G>(parents: G[][], done: Callback<G[]>): void {
         try {
             let dnaLength = parents[0].length;
             //Select 2 distinct parents at random
@@ -66,7 +70,7 @@ let crossovers = {
             do {
                 p2 = parents[Math.floor(Math.random() * parents.length)];
             } while (p1 === p2);
-            let dna = [];
+            let dna: G[] = [];
             let firstPoint = Math.floor(Math.random() * (dnaLength - 2));
             let secondPoint = Math.floor(Math.random() * (dnaLength - firstPoint + 1));
             for (let i = 0; i < firstPoint; i++) {
@@ -83,10 +87,10 @@ let crossovers = {
             done(e);
         }
     },
-    Uniform: function (parents, done) {
+    Uniform: function <G>(parents: G[][], done: Callback<G[]>): void {
         try {
             let dnaLength = parents[0].length;
-            let dna = [];
+            let dna: G[] = [];
             for (let i = 0; i < dnaLength; i++) {
                 let idx = Math.floor(Math.random() * parents.length);
                 dna.push(parents[idx][i]);
@@ -96,7 +100,7 @@ let crossovers = {
             done(e)
         }
     },
-    Arithmetic: function (parents, done) {
+    Arithmetic: function (parents: number[][], done: Callback<number[]>): void {
         try {
             //Select 2 distinct parents at random
             let p1 = parents[Math.floor(Math.random() * parents.length)];
@@ -114,10 +118,10 @@ let crossovers = {
             done(e);
         }
     },
-    Variable: function (parents, done) {
+    Variable: function <G>(parents: G[][], done: Callback<G[]>): void {
         try {
             let dnaLength = parents[0].length + Math.floor(Math.random() * parents[0].length);
-            let dna = [];
+            let dna: G[] = [];
             for (let i = 0; i < dnaLength; i++) {
                 let idx = Math.floor(Math.random() * parents.length);
                 dna.push(parents[idx][i]);
@@ -129,7 +133,7 @@ let crossovers = {
     }
 };
 
-module.exports = {
+export const Operators = {
     Selectors: selectors,
     Crossovers: crossovers
 };

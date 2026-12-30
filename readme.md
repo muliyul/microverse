@@ -56,6 +56,13 @@ microverse is a tiny library for quickly prototyping genetic algorithms. current
 * stopCriteria: `function (leader, population)` (optional, default: `(leader, population) => false`) - A synchronous stop criteria to evaluate for each generation (truthy or falsely).
 * steadyState: (optional, default: `false`) - will determine if the algorithm should use the [steady-state](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) concept.
 
+##### TypeScript:
+Type definitions are included:
+
+```typescript
+    import {Algorithm, Operators, type AlgorithmOptions} from 'microverse';
+```
+
 #### Factories:
 ```javascript
     let {Crossovers, Selectors} = require('microverse').Operators;
@@ -86,3 +93,7 @@ Note: Read more about [crossovers](http://www.obitko.com/tutorials/genetic-algor
 Install dependencies: `npm i`
 
 Run tests: `npm test`
+
+Type check: `npm run typecheck`
+
+Build to `dist`: `npm run build`

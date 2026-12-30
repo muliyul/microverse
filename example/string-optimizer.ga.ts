@@ -1,12 +1,12 @@
-let {Algorithm, Operators} = require('../src');
+import {Algorithm, Operators} from '../src';
 let {Crossovers, Selectors} = Operators;
 
-module.exports = function (target) {
-    let population = [];
+export = function (target: string) {
+    let population: string[][] = [];
 
     for (let i = 0; i < 30; i++) {
         let a = 'a'.charCodeAt(0);
-        let dna = [];
+        let dna: string[] = [];
         for (let j = 0; j < target.length; j++) {
             let char = String.fromCodePoint(a + Math.floor(Math.random() * ('z'.charCodeAt(0) - a)));
             dna.push(char);
@@ -36,7 +36,7 @@ module.exports = function (target) {
             }).reduce((p, c) => p + c, 0);
             done(null, fitness);
         },
-        stopCriteria: function (leader, population) {
+        stopCriteria: function (leader) {
             return leader.join('') === target;
         }
     });
