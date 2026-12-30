@@ -124,7 +124,7 @@ Note: Read more about [crossovers](http://www.obitko.com/tutorials/genetic-algor
 - [x] Add more crossover functions (Single Point, Double Point, Arithmetic).
 - [x] Add more selector functions (Roulette Wheel, Rank, Steady-State).
 - [x] Proper object stream output.
-- [ ] Add genetic programming example.
+- [x] Add [genetic programming example](example/genetic-programming.ga.ts).
 - [ ] Make it available to browsers.
 - [ ] Benchmarks.
 
