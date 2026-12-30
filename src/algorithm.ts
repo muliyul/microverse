@@ -1,5 +1,6 @@
 /// <reference types="node" preserve="true" />
 import { Readable } from 'stream';
+import { mulberry32 } from './random';
 import type {
     AlgorithmEvents,
     AlgorithmOptions,
@@ -10,15 +11,16 @@ import type {
     FitnessFn,
     GenerationInfo,
     Mutator,
+    Random,
     RunInfo,
     Selector,
     StopCriteria
 } from './types';
 
-/** Calls an operator that reports through a `done` callback, also rejects when it throws. */
-function call<A, R>(fn: (arg: A, done: Callback<R>) => void, arg: A): Promise<R> {
+/** Promise for the result of an operator, which rejects when it reports an error or throws. */
+function call<R>(operator: (done: Callback<R>) => void): Promise<R> {
     return new Promise((resolve, reject) => {
-        fn(arg, (error, result) => error ? reject(error) : resolve(result as R));
+        operator((error, result) => error ? reject(error) : resolve(result as R));
     });
 }
 
@@ -55,6 +57,7 @@ export class Algorithm<G = any> extends Readable {
     protected _mutator: Mutator<G>;
     protected _lazyEval: boolean | undefined;
     protected _steadyState: boolean | undefined;
+    protected _random: Random;
     protected _generation: number;
     protected _memo: Chromosome<G>[];
     protected _currentLeader: Chromosome<G>;
@@ -82,6 +85,7 @@ export class Algorithm<G = any> extends Readable {
         this._mutator = opts.mutator ? opts.mutator : (_chromosome, done) => done();
         this._lazyEval = opts.lazyEval;
         this._steadyState = opts.steadyState;
+        this._random = opts.random ? opts.random : mulberry32();
 
         this._generation = 0;
         this._memo = [this._population[0]];
@@ -255,7 +259,7 @@ export class Algorithm<G = any> extends Readable {
         do {
             const generation: Promise<GenerationInfo<G>> = lastPromise.then(nextTurn).then(() => {
                 const unevaluated = this._population.filter(c => !this._lazyEval || !c._evaluated);
-                return Promise.all(unevaluated.map(c => call<Chromosome<G>, number>((c, done) => this._fitnessFn(c, done), c).then(fitness => {
+                return Promise.all(unevaluated.map(c => call<number>(done => this._fitnessFn(c, done)).then(fitness => {
                     c._evaluated = true;
                     c._fitness = fitness;
                 })));
@@ -274,16 +278,16 @@ export class Algorithm<G = any> extends Readable {
                 });
 
                 //Select new parents
-                return call(this._selector, sortedPopulation);
+                return call<EvaluatedChromosome<G>[]>(done => this._selector(sortedPopulation, done, this._random));
             }).then(parents => {
                 this.emit('selection', { parents });
 
                 const nOffsprings = this._steadyState ? parents.length : this._populationSize - parents.length;
                 //Perform crossover and mutation
                 return Promise.all(Array.from({ length: nOffsprings }, () => {
-                    return call(this._crossover, parents).then((offspring): Promise<Chromosome<G>> => {
+                    return call<G[]>(done => this._crossover(parents, done, this._random)).then((offspring): Promise<Chromosome<G>> => {
                         this.emit('crossover', { parents, offspring });
-                        return call(this._mutator, offspring)
+                        return call<G[] | false | null>(done => this._mutator(offspring, done, this._random))
                             .then(mutatedOffspring => mutatedOffspring ? mutatedOffspring : offspring);
                     });
                 })).then(offsprings => {

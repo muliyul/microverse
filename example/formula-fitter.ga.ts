@@ -1,4 +1,4 @@
-import {Algorithm, Operators} from '../src';
+import {Algorithm, mulberry32, Operators} from '../src';
 let {Crossovers, Selectors} = Operators;
 
 function derivative(poly: number[], n = 1) {
@@ -7,31 +7,32 @@ function derivative(poly: number[], n = 1) {
     return poly;
 }
 
-export default function (target: [number, number][]) {
+export default function (target: [number, number][], random = mulberry32()) {
     let dnaLength = 5;
     let population: number[][] = [];
 
     for (let i = 0; i < 10; i++) {
         let dna: number[] = [];
-        for (let j = 0; j < Math.ceil(Math.random() * dnaLength); j++) {
-            let coeff = Math.random() > .5 ? 1 : -1 * Math.ceil(Math.random() * 3);
+        for (let j = 0; j < Math.ceil(random() * dnaLength); j++) {
+            let coeff = random() > .5 ? 1 : -1 * Math.ceil(random() * 3);
             dna.push(coeff);
         }
         population.push(dna);
     }
 
     return new Algorithm({
+        random,
         population,
         crossover: Crossovers.Uniform,
         selector: Selectors.Elitism(2),
-        mutator: function (dna, done) {
-            if (Math.random() >= .1)
+        mutator: function (dna, done, random) {
+            if (random() >= .1)
                 return done();
-            let i = Math.floor(Math.random() * dna.length);
-            if (Math.random() < .5)
-                dna[i] += Math.random() > .5 ? Math.random() : -Math.random();
-            else if (Math.random() < .5) {
-                dna.push(Math.random() > .5 ? 1 : -1)
+            let i = Math.floor(random() * dna.length);
+            if (random() < .5)
+                dna[i] += random() > .5 ? random() : -random();
+            else if (random() < .5) {
+                dna.push(random() > .5 ? 1 : -1)
             } else {
                 dna.splice(i, 1);
             }

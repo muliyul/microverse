@@ -1,10 +1,12 @@
 import { Algorithm as AlgorithmClass } from './algorithm';
 import { Operators } from './operators';
+import { mulberry32 } from './random';
 import type * as types from './types';
 
 const microverse = {
     Algorithm: AlgorithmClass,
-    Operators
+    Operators,
+    mulberry32
 };
 
 //Type-only namespace, so that types can be imported alongside `export =`
@@ -21,6 +23,7 @@ namespace microverse {
     export type FitnessFn<G = any> = types.FitnessFn<G>;
     export type GenerationInfo<G = any> = types.GenerationInfo<G>;
     export type Mutator<G = any> = types.Mutator<G>;
+    export type Random = types.Random;
     export type RunInfo<G = any> = types.RunInfo<G>;
     export type SelectionInfo<G = any> = types.SelectionInfo<G>;
     export type Selector<G = any> = types.Selector<G>;
@@ -28,6 +31,6 @@ namespace microverse {
 }
 
 //Never runs: lets node detect the named exports when imported from an ES module
-0 && (module.exports = { Algorithm: microverse, Operators: microverse });
+0 && (module.exports = { Algorithm: microverse, Operators: microverse, mulberry32: microverse });
 
 export = microverse;

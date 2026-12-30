@@ -1,11 +1,11 @@
 import {describe, expect, it} from 'vitest';
 import {StringOptimizer, FormulaFitter} from '../example';
-import type {EvaluatedChromosome} from '../src';
+import {mulberry32, type EvaluatedChromosome} from '../src';
 
 describe('Examples', function () {
     describe('StringOptimizer', function () {
         it('Should converge', function () {
-            let alg = StringOptimizer('wubba lubba dub dub');
+            let alg = StringOptimizer('wubba lubba dub dub', mulberry32(1));
             let firstLeader: EvaluatedChromosome<string>;
             alg.once('generation', info => {
                 //Recording the first population's leader
@@ -13,7 +13,7 @@ describe('Examples', function () {
             });
             return alg.run(2500).then(info => {
                 expect(info.solution._fitness).toBeGreaterThan(firstLeader._fitness);
-                //console.log(info.solution.join(''))
+                console.log(info.solution.join(''))
             });
         });
     });
@@ -26,7 +26,7 @@ describe('Examples', function () {
             for (let x = 0; x < range; x++) {
                 target.push([x, Math.pow(x, 2) + 3])
             }
-            let alg = FormulaFitter(target);
+            let alg = FormulaFitter(target, mulberry32(1));
             alg.once('generation', info => {
                 //Recording the first population's leader
                 firstLeader = info.leader;

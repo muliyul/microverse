@@ -1,21 +1,15 @@
 import {describe, expect, it} from 'vitest';
-import {Operators} from '../src';
+import {Operators, type Random} from '../src';
 let {Crossovers, Selectors} = Operators;
 
-//Replaces Math.random with a repeating sequence. Throws when called too often, so that
+//A repeating sequence of random numbers. Throws when called too often, so that
 //an endless synchronous loop fails the test instead of freezing the test run.
-function withRandom(values: number[], fn: () => void) {
-    let original = Math.random;
+function sequence(values: number[]): Random {
     let calls = 0;
-    Math.random = () => {
-        if (calls >= 1000) throw new Error('Math.random was called too many times');
+    return () => {
+        if (calls >= 1000) throw new Error('random was called too many times');
         return values[calls++ % values.length];
     };
-    try {
-        fn();
-    } finally {
-        Math.random = original;
-    }
 }
 
 describe('Operators', function () {
@@ -81,13 +75,12 @@ describe('Operators', function () {
                 let c2 = Array.from({length}, (_, i) => `b${i}`);
                 for (let first of [0, .3, .6, .99]) {
                     for (let second of [0, .3, .6, .99]) {
-                        withRandom([0, 0, first, second], () => {
-                            Crossovers.DoublePoint([c1, c2], (e, offspring) => {
-                                if (e) throw e;
-                                expect(offspring!.map(gene => gene && gene.slice(1)))
-                                    .toEqual(c1.map(gene => gene.slice(1)));
-                            });
-                        });
+                        let random = sequence([0, 0, first, second]);
+                        Crossovers.DoublePoint([c1, c2], (e, offspring) => {
+                            if (e) throw e;
+                            expect(offspring!.map(gene => gene && gene.slice(1)))
+                                .toEqual(c1.map(gene => gene.slice(1)));
+                        }, random);
                     }
                 }
             }
@@ -113,12 +106,11 @@ describe('Operators', function () {
             let vary = (length: number, parents: string[][]) => {
                 let result: string[] = [];
                 //The first random number decides the length, the rest pick the parents
-                withRandom([length, 0, .99], () => {
-                    Crossovers.Variable(parents, (e, offspring) => {
-                        if (e) throw e;
-                        result = offspring!;
-                    });
-                });
+                let random = sequence([length, 0, .99]);
+                Crossovers.Variable(parents, (e, offspring) => {
+                    if (e) throw e;
+                    result = offspring!;
+                }, random);
                 return result;
             };
             let parents = [['a', 'b', 'c'], ['x', 'y', 'z']];
@@ -134,11 +126,10 @@ describe('Operators', function () {
         it('Should cross a parent with itself when no distinct parent was selected', function () {
             let parent = [1, 2, 3];
             let results: any[] = [];
-            withRandom([0, .5, .9], () => {
-                Crossovers.SinglePoint([parent, parent], (e, offspring) => results.push(e || offspring));
-                Crossovers.DoublePoint([parent, parent], (e, offspring) => results.push(e || offspring));
-                Crossovers.Arithmetic([parent, parent], (e, offspring) => results.push(e || offspring));
-            });
+            let random = sequence([0, .5, .9]);
+            Crossovers.SinglePoint([parent, parent], (e, offspring) => results.push(e || offspring), random);
+            Crossovers.DoublePoint([parent, parent], (e, offspring) => results.push(e || offspring), random);
+            Crossovers.Arithmetic([parent, parent], (e, offspring) => results.push(e || offspring), random);
             expect(results).toEqual([[1, 2, 3], [1, 2, 3], [2, 4, 6]]);
         });
     });
@@ -175,12 +166,11 @@ describe('Operators', function () {
         describe('Roulette', function () {
             let spin = (fitnesses: number[], randoms: number[]) => {
                 let selected: number[] = [];
-                withRandom(randoms, () => {
-                    Selectors.Roulette(randoms.length)(fitnesses.map(_fitness => ({_fitness})), (e, parents) => {
-                        if (e) throw e;
-                        selected = parents!.map(p => p._fitness);
-                    });
-                });
+                let random = sequence(randoms);
+                Selectors.Roulette(randoms.length)(fitnesses.map(_fitness => ({_fitness})), (e, parents) => {
+                    if (e) throw e;
+                    selected = parents!.map(p => p._fitness);
+                }, random);
                 return selected;
             };
 
@@ -206,12 +196,11 @@ describe('Operators', function () {
         it('Should select by rank without changing the fitness', function () {
             let population = [{_fitness: -500}, {_fitness: 1}, {_fitness: 1000}];
             //Ranks 1, 2 and 3 own 1/6, 2/6 and 3/6 of the wheel
-            withRandom([.1, .2, .45, .55], () => {
-                Selectors.Rank(4)(population, (e, parents) => {
-                    if (e) throw e;
-                    expect(parents!.map(p => p._fitness)).toEqual([-500, 1, 1, 1000]);
-                });
-            });
+            let random = sequence([.1, .2, .45, .55]);
+            Selectors.Rank(4)(population, (e, parents) => {
+                if (e) throw e;
+                expect(parents!.map(p => p._fitness)).toEqual([-500, 1, 1, 1000]);
+            }, random);
             expect(population.map(c => c._fitness)).toEqual([-500, 1, 1000]);
         });
 
