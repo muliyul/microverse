@@ -22,9 +22,37 @@ describe('Fitness', function () {
     it('Should skip evaluated chromosomes only when lazy', async function () {
         let population = (): Chromosome<number>[] => [Object.assign([1], {_fitness: 50, _evaluated: true}), [2]];
         let evaluateAll = (lazyEval: boolean) =>
-            evaluate(population(), c => c[0], lazyEval);
+            evaluate(population(), {fitnessFn: c => c[0]}, lazyEval);
         expect((await evaluateAll(false)).map(c => c._fitness)).toEqual([1, 2]);
         expect((await evaluateAll(true)).map(c => c._fitness)).toEqual([2, 50]);
+    });
+
+    it('Should score a batch in order, without the evaluated chromosomes when lazy', async function () {
+        let batches: number[][] = [];
+        let evaluateAll = (lazyEval: boolean) => evaluate<number>(
+            [Object.assign([1], {_fitness: 50, _evaluated: true}), [3], [2]],
+            {fitnessBatchFn: batch => {
+                batches.push(batch.map(c => c[0]));
+                return Float32Array.from(batch, c => c[0]);
+            }},
+            lazyEval
+        );
+        expect((await evaluateAll(false)).map(c => c._fitness)).toEqual([1, 2, 3]);
+        expect((await evaluateAll(true)).map(c => c._fitness)).toEqual([2, 3, 50]);
+        expect(batches).toEqual([[1, 3, 2], [3, 2]]);
+    });
+
+    it('Should not call for an empty batch', async function () {
+        let fitnessBatchFn = () => { throw new Error('boom'); };
+        let evaluated = Object.assign([1], {_fitness: 50, _evaluated: true});
+        expect(await evaluate([evaluated], {fitnessBatchFn}, true)).toEqual([evaluated]);
+    });
+
+    it('Should reject a batch with missing scores', async function () {
+        for (let scores of [[1], [1, 2, 3], undefined]) {
+            let fitnessBatchFn = () => scores as number[];
+            await expect(evaluate([[1], [2]], {fitnessBatchFn})).rejects.toThrow('each of the 2 chromosomes');
+        }
     });
 
     it('Should copy a chromosome with or without its fitness', function () {

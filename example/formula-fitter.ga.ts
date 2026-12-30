@@ -1,4 +1,4 @@
-import {Algorithm, mulberry32, Operators} from '../src';
+import {Algorithm, mulberry32, Operators, type FitnessOptions} from '../src';
 let {Crossovers, Selectors} = Operators;
 
 function derivative(poly: number[], n = 1) {
@@ -7,7 +7,27 @@ function derivative(poly: number[], n = 1) {
     return poly;
 }
 
-export default function (target: [number, number][], random = mulberry32()) {
+/** The negative RMS of the polynomial with these coefficients. */
+export function score(dna: number[], target: [number, number][]): number {
+    let diffSum = target.map(p => p[0]).map(x => {
+        return dna.reduce((prev, c, i) => {
+            return prev + c * Math.pow(x, i);
+        }, 0);
+    }).map((fx, i) => {
+        return Math.pow(fx - target[i][1], 2);
+    }).reduce((s, n) => s + n, 0);
+
+    let rms = Math.sqrt(1 / dna.length * diffSum);
+
+    return -rms;
+}
+
+/** Scores on the CPU, unless given another way to do it (see `formula-fitter.gpu.ts`). */
+export default function (
+    target: [number, number][],
+    random = mulberry32(),
+    fitness: FitnessOptions<number> = {fitnessFn: dna => score(dna, target)}
+) {
     let dnaLength = 5;
     let population: number[][] = [];
 
@@ -38,19 +58,7 @@ export default function (target: [number, number][], random = mulberry32()) {
             }
             return dna;
         },
-        fitnessFn: function (dna) {
-            let diffSum = target.map(p => p[0]).map(x => {
-                return dna.reduce((prev, c, i) => {
-                    return prev + c * Math.pow(x, i);
-                }, 0);
-            }).map((fx, i) => {
-                return Math.pow(fx - target[i][1], 2);
-            }).reduce((s, n) => s + n, 0);
-
-            let rms = Math.sqrt(1 / dna.length * diffSum);
-
-            return -rms;
-        },
+        ...fitness,
         stopCriteria: function (leader) {
             return Math.abs(leader._fitness) <= .05;
         }

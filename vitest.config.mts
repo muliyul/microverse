@@ -22,7 +22,10 @@ export default defineConfig({
                         enabled: true,
                         headless: true,
                         screenshotFailures: false,
-                        provider: playwright(),
+                        //WebGPU on the CPU, so that it can be tested on machines without a GPU
+                        provider: playwright({
+                            launchOptions: {args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader']}
+                        }),
                         instances: [{browser: 'chromium'}]
                     }
                 }

@@ -1,4 +1,4 @@
-import type { Chromosome, EvaluatedChromosome, FitnessFn } from './types';
+import type { Chromosome, EvaluatedChromosome, FitnessBatchFn, FitnessOptions } from './types';
 
 type Scored = { _fitness?: number };
 
@@ -13,16 +13,34 @@ export function byFitness(a: Scored, b: Scored): number {
     return x < y ? -1 : x > y ? 1 : 0;
 }
 
+async function evaluateBatch<G>(chromosomes: Chromosome<G>[], fitnessBatchFn: FitnessBatchFn<G>): Promise<void> {
+    //The function gets its own array, it may reorder it
+    const scores = await fitnessBatchFn(chromosomes.slice());
+    if (!scores || scores.length !== chromosomes.length)
+        throw new Error(`fitnessBatchFn must return a fitness for each of the ${chromosomes.length} chromosomes, `
+            + `got ${scores ? scores.length : scores}`);
+    chromosomes.forEach((c, i) => {
+        c._fitness = scores[i];
+        c._evaluated = true;
+    });
+}
+
 /** Scores the population, and returns it sorted from the worst to the best. */
 export async function evaluate<G>(
     population: Chromosome<G>[],
-    fitnessFn: FitnessFn<G>,
+    { fitnessFn, fitnessBatchFn }: FitnessOptions<G>,
     lazyEval?: boolean
 ): Promise<EvaluatedChromosome<G>[]> {
-    await Promise.all(population.filter(c => !lazyEval || !c._evaluated).map(async c => {
-        c._fitness = await fitnessFn(c);
-        c._evaluated = true;
-    }));
+    const pending = population.filter(c => !lazyEval || !c._evaluated);
+    if (fitnessBatchFn) {
+        if (pending.length)
+            await evaluateBatch(pending, fitnessBatchFn);
+    } else {
+        await Promise.all(pending.map(async c => {
+            c._fitness = await fitnessFn!(c);
+            c._evaluated = true;
+        }));
+    }
     return (population as EvaluatedChromosome<G>[]).slice().sort(byFitness);
 }
 

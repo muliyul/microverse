@@ -86,7 +86,7 @@ export class Evolution<G = any> {
     }
 
     private async _evolve(generation: number): Promise<GenerationInfo<G>> {
-        const population = await evaluate(this._population, this._opts.fitnessFn, this._opts.lazyEval);
+        const population = await evaluate(this._population, this._opts, this._opts.lazyEval);
         const leader = population[population.length - 1];
         //The leader may survive and be evaluated again, the result keeps the fitness it led with
         const record = snapshot(leader);

@@ -3,7 +3,7 @@ import { Readable } from 'stream';
 import { Evolution, nextTurn } from './evolution';
 import { unevaluated } from './fitness';
 import { mulberry32 } from './random';
-import type { AlgorithmEvents, AlgorithmOptions, GenerationInfo, RunInfo } from './types';
+import type { AlgorithmEvents, AlgorithmOptions, FitnessOptions, GenerationInfo, RunInfo } from './types';
 
 function verifyOptions(opts: AlgorithmOptions): void {
     if (!Array.isArray(opts.population)) {
@@ -11,8 +11,10 @@ function verifyOptions(opts: AlgorithmOptions): void {
     } else if (opts.population.length <= 2) {
         throw new Error('Population size must be greater than 2');
     }
-    if (!opts.fitnessFn)
+    if (!opts.fitnessFn && !opts.fitnessBatchFn)
         throw new Error('An evaluation function must be provided!');
+    if (opts.fitnessFn && opts.fitnessBatchFn)
+        throw new Error('Provide either fitnessFn or fitnessBatchFn, not both');
     if (!opts.selector)
         throw new Error('A selector function must be provided!');
     if (!opts.crossover)
@@ -39,10 +41,14 @@ export class Algorithm<G = any> extends Readable {
         verifyOptions(opts);
         super({ objectMode: true });
 
+        //Operators are called as methods of the algorithm
+        const fitness: FitnessOptions<G> = opts.fitnessBatchFn
+            ? { fitnessBatchFn: opts.fitnessBatchFn.bind(this) }
+            : { fitnessFn: opts.fitnessFn!.bind(this) };
+        const { fitnessFn, fitnessBatchFn, ...rest } = opts;
         this._opts = {
-            ...opts,
-            //Operators are called as methods of the algorithm
-            fitnessFn: opts.fitnessFn.bind(this),
+            ...rest,
+            ...fitness,
             selector: opts.selector.bind(this),
             crossover: opts.crossover.bind(this),
             mutator: opts.mutator && opts.mutator.bind(this),

@@ -99,17 +99,35 @@ Instead of piping, you can iterate over the generations:
 ```
 
 ##### Options:
-The crossover, selector, mutator and fitnessFn may return their result directly or as a promise (so they can be `async`). Throwing or rejecting fails the run.
+The crossover, selector, mutator, fitnessFn and fitnessBatchFn may return their result directly or as a promise (so they can be `async`). Throwing or rejecting fails the run.
 
 * lazyEval: `Boolean` (optional, default: `false`) - will evaluate each solution only once.
 * population: `Array` (required) - an array of chromosomes.
 * crossover: `function (parents, random)` (required) - returns the offspring created.
 * selector: `function (population, random)` (required) - returns the parents selected from the population, which is sorted from the worst to the best.
 * mutator: `function (chromosome, random)` (optional, default: none) - returns the mutated chromosome, or nothing to keep the one it was given (which may be modified in place).
-* fitnessFn: `function (chromosome)` (required) - returns the fitness value for this chromosome. Lowest fitness `-Infinity`, highest fitness `Infinity`. To reverse this effect (in case of Error measurements like RMS) just prepend the negative sign `return -fitness`. A missing or `NaN` fitness counts as the worst.
+* fitnessFn: `function (chromosome)` (required, unless there is a `fitnessBatchFn`) - returns the fitness value for this chromosome. Lowest fitness `-Infinity`, highest fitness `Infinity`. To reverse this effect (in case of Error measurements like RMS) just prepend the negative sign `return -fitness`. A missing or `NaN` fitness counts as the worst.
+* fitnessBatchFn: `function (chromosomes)` (instead of `fitnessFn`) - scores many chromosomes with one call, and returns an array (or typed array) with their fitness in the same order. It is called once per generation, with `lazyEval` only for the chromosomes that have no fitness yet. See [scoring on the GPU](#scoring-on-the-gpu).
 * stopCriteria: `function (leader, population)` (optional, default: `(leader, population) => false`) - A synchronous stop criteria to evaluate for each generation (truthy or falsely).
 * steadyState: (optional, default: `false`) - will determine if the algorithm should use the [steady-state](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) concept.
 * random: `function ()` (optional, default: `mulberry32()`) - returns a number from 0 (inclusive) to 1 (exclusive). It is passed to the selector, crossover and mutator, so use it there instead of `Math.random` to make runs reproducible with `mulberry32(seed)`. Not suitable for cryptography.
+
+#### Scoring on the GPU
+With `fitnessBatchFn` a whole population can be scored by a single WebGPU dispatch. The [GPU formula fitter](example/formula-fitter.gpu.ts) shows how. It takes a `GPUDevice`, which browsers provide through `navigator.gpu`. Node has no WebGPU of its own, but packages such as [webgpu](https://www.npmjs.com/package/webgpu) add it.
+
+It only pays off when there is a lot to score. These are the times to score a population of polynomials with 8 coefficients, and to evolve a whole generation of them (Apple M2 Max, Chrome 159, one CPU thread):
+
+| Points | Population | Fitness CPU | Fitness GPU | Generation CPU | Generation GPU | Generation speedup |
+|-------:|-----------:|------------:|------------:|---------------:|---------------:|-------------------:|
+| 20 | 100 | 0.01 ms | 0.29 ms | 0.06 ms | 0.34 ms | 0.18x |
+| 20 | 10000 | 1.53 ms | 1.49 ms | 8.03 ms | 7.24 ms | 1.1x |
+| 1000 | 100 | 0.66 ms | 1.10 ms | 0.63 ms | 1.15 ms | 0.55x |
+| 1000 | 1000 | 6.68 ms | 1.20 ms | 6.60 ms | 1.75 ms | 3.8x |
+| 1000 | 10000 | 67.63 ms | 3.21 ms | 66.34 ms | 9.63 ms | 6.9x |
+| 10000 | 100 | 6.92 ms | 8.36 ms | 6.76 ms | 8.41 ms | 0.80x |
+| 10000 | 10000 | 676.41 ms | 18.73 ms | 611.33 ms | 24.80 ms | 25x |
+
+Shaders calculate with 32 bit floats, so the fitness is slightly different than on the CPU, and the same seed may lead to a different run.
 
 #### Factories:
 ```typescript
@@ -137,7 +155,7 @@ Note: Read more about [crossovers](http://www.obitko.com/tutorials/genetic-algor
 - [x] Proper object stream output.
 - [x] Add [genetic programming example](example/genetic-programming.ga.ts).
 - [x] Make it available to browsers.
-- [ ] Benchmarks.
+- [x] Benchmarks.
 
 ## Development
 Install dependencies: `npm i`
@@ -145,6 +163,8 @@ Install dependencies: `npm i`
 Run tests: `npm test`
 
 Run the same tests in Chromium, against the browser build: `npx playwright install chromium` once, then `npm run test:browser`
+
+Compare scoring on the CPU and on the GPU: `npm run benchmark` (uses the installed Chrome, set `BROWSER_CHANNEL` for another one)
 
 Type check: `npm run typecheck`
 
