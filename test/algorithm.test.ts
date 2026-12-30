@@ -1,5 +1,5 @@
+import {Buffer} from 'buffer';
 import {pipeline, Writable} from 'stream';
-import {promisify} from 'util';
 import {describe, expect, it} from 'vitest';
 import {Algorithm, Operators, type AlgorithmOptions, type GenerationInfo} from '../src';
 import {StringOptimizer} from '../example';
@@ -210,7 +210,9 @@ describe('Algorithm', function () {
         it('Should support stream.pipeline to a byte stream', async function () {
             let chunks: Buffer[] = [];
             let alg = createAlgorithm();
-            let finished = promisify(pipeline)(alg, collect(false, chunks));
+            let finished = new Promise<void>((resolve, reject) => {
+                pipeline(alg, collect(false, chunks), error => error ? reject(error) : resolve());
+            });
             await alg.run(40);
             await finished;
             expect(Buffer.concat(chunks).toString().trim().split('\n').length).toBe(40);

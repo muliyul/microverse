@@ -4,12 +4,23 @@
 </p>
 
 # microverse
-microverse is a tiny library for quickly prototyping genetic algorithms. currently only compatible with node.
+microverse is a tiny library for quickly prototyping genetic algorithms, in node and in browsers.
 
 #### Install
 `npm i microverse`
 
 Type definitions are included. In CommonJS use `let {Algorithm, Operators} = require('microverse');`
+
+##### Browsers
+Bundlers that support the `browser` field of `package.json` pick the browser build by themselves. Without a bundler, import `dist/browser.mjs` from wherever you serve it:
+
+```html
+<script type="module">
+    import {Algorithm, Operators} from './node_modules/microverse/dist/browser.mjs';
+</script>
+```
+
+The API is the same as in node. The browser build includes a polyfill of node streams, which makes up most of its size (about 38 KB gzipped). It needs no other polyfills. There is no `process.stdout` to pipe to, so use events or `for await` to follow the progress. Long runs with a heavy `fitnessFn` are better off in a web worker.
 
 ##### Breaking Changes (unreleased):
 * The selector, crossover, mutator and fitnessFn no longer take a `done` callback. Return the result or a promise for it, and throw (or reject) to fail. `random` takes the place of `done` as the second argument: `(chromosome, done, random) => done(null, result)` becomes `(chromosome, random) => result`. Take care with mutators in plain JavaScript: one that still calls `done` without returning anything does not fail, its result is ignored.
@@ -125,13 +136,15 @@ Note: Read more about [crossovers](http://www.obitko.com/tutorials/genetic-algor
 - [x] Add more selector functions (Roulette Wheel, Rank, Steady-State).
 - [x] Proper object stream output.
 - [x] Add [genetic programming example](example/genetic-programming.ga.ts).
-- [ ] Make it available to browsers.
+- [x] Make it available to browsers.
 - [ ] Benchmarks.
 
 ## Development
 Install dependencies: `npm i`
 
 Run tests: `npm test`
+
+Run the same tests in Chromium, against the browser build: `npx playwright install chromium` once, then `npm run test:browser`
 
 Type check: `npm run typecheck`
 

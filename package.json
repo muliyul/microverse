@@ -1,24 +1,28 @@
 {
   "name": "microverse",
   "version": "1.1.0",
-  "description": "A library for quickly prototyping genetic algorithms for nodejs",
+  "description": "A library for quickly prototyping genetic algorithms for nodejs and browsers",
   "main": "dist/index.js",
+  "browser": "dist/browser.mjs",
   "types": "dist/index.d.ts",
   "files": [
     "dist"
   ],
   "repository": "https://github.com/muliyul/microverse.git",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node browser/build.mjs",
     "typecheck": "tsc",
     "pretest": "npm run typecheck",
-    "test": "vitest run",
+    "test": "vitest run --project node",
+    "pretest:browser": "npm run build",
+    "test:browser": "vitest run --project browser",
     "prepare": "npm run build"
   },
   "keywords": [
     "genetic",
     "algorithm",
-    "nodejs"
+    "nodejs",
+    "browser"
   ],
   "author": {
     "name": "Muli Yulzary",
@@ -30,6 +34,11 @@
     "@types/node": "*"
   },
   "devDependencies": {
+    "@vitest/browser-playwright": "^5.1.2",
+    "buffer": "^6.0.3",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
+    "readable-stream": "^4.8.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
