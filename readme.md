@@ -7,7 +7,9 @@
 microverse is a tiny library for quickly prototyping genetic algorithms. currently only compatible with node.
 
 #### Install
-`npm i -S microverse`
+`npm i microverse`
+
+Type definitions are included. In CommonJS use `let {Algorithm, Operators} = require('microverse');`
 
 ##### Breaking Changes (unreleased):
 * `run(n)` runs exactly `n` generations (used to be `n + 2`), and `run(0)` runs none (used to run indefinitely).
@@ -23,42 +25,54 @@ microverse is a tiny library for quickly prototyping genetic algorithms. current
 
 ##### Usage (TL;DR):
 
-```javascript
-    let {Algorithm, Operators} = require('microverse');
+```typescript
+    import {Algorithm, Operators, type AlgorithmOptions} from 'microverse';
+    
     let {Crossovers, Selectors} = Operators;
     
-    let population = [];
-    
     //Generate a random population somehow
-    for (let i = 0; i < 5; i++) {
-        let chromosome = [...];
-        population.push(chromosome);
+    let population: number[][] = [];
+    for (let i = 0; i < 10; i++) {
+        population.push([Math.random(), Math.random(), Math.random()]);
     }
     
-    let opts = {...};
+    let opts: AlgorithmOptions<number> = {
+        population,
+        selector: Selectors.Elitism(2),
+        crossover: Crossovers.Uniform,
+        //Find the chromosome with the largest sum
+        fitnessFn: (chromosome, done) => done(null, chromosome.reduce((sum, gene) => sum + gene, 0)),
+        stopCriteria: leader => leader._fitness > 2.5
+    };
     let alg = new Algorithm(opts);
     
     //Subscribe to events
-    alg.on('evaluation', info => {...});
-    alg.on('selection', info => {...});
-    alg.on('crossover', info => {...});
-    alg.on('generation', info => {...});
-    alg.on('end', info => {...});
-    
-    //Run the algorithm indefinitely or until the criteria has met
-    alg.run().then(info => {...});
-    
-    //Run the algorithm for 100 iterations or until the criteria has met
-    alg.run(100).then(info => {...});
+    alg.on('evaluation', ({leader, population}) => {});
+    alg.on('selection', ({parents}) => {});
+    alg.on('crossover', ({parents, offspring}) => {});
+    alg.on('generation', ({generation, leader, parents, population}) => {});
+    alg.on('end', ({leaders, solution}) => {});
     
     //Pipe the progress (streams 'generation' events as lines of json)
-    alg.pipe(process.stdout); 
+    alg.pipe(process.stdout);
     
-    //Or iterate over the generations (breaking out of the loop stops the algorithm)
-    for await (let info of alg) {...}
-    
-    //Stop early, the promise resolves with the best solution so far
-    alg.destroy();
+    //Run the algorithm for 100 generations or until the criteria has been met.
+    //Without a number it runs until the criteria has been met
+    let {solution} = await alg.run(100);
+    console.log(solution, solution._fitness);
+```
+
+Instead of piping, you can iterate over the generations:
+
+```typescript
+    let run = alg.run(100);
+    for await (let {generation, leader} of alg) {
+        console.log(generation, leader._fitness);
+        //Breaking out of the loop stops the algorithm, and so does alg.destroy()
+        if (leader._fitness > 2) break;
+    }
+    //Resolves with the best solution so far
+    let {solution} = await run;
 ```
 
 ##### Options:
@@ -71,16 +85,11 @@ microverse is a tiny library for quickly prototyping genetic algorithms. current
 * stopCriteria: `function (leader, population)` (optional, default: `(leader, population) => false`) - A synchronous stop criteria to evaluate for each generation (truthy or falsely).
 * steadyState: (optional, default: `false`) - will determine if the algorithm should use the [steady-state](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) concept.
 
-##### TypeScript:
-Type definitions are included:
-
-```typescript
-    import {Algorithm, Operators, type AlgorithmOptions} from 'microverse';
-```
-
 #### Factories:
-```javascript
-    let {Crossovers, Selectors} = require('microverse').Operators;
+```typescript
+    import {Operators} from 'microverse';
+    
+    let {Crossovers, Selectors} = Operators;
     let {SinglePoint, DoublePoint, Uniform, Arithmetic} = Crossovers;
     let {Elitism, Roulette, Rank} = Selectors;
     
