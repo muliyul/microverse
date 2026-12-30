@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {byFitness, evaluate, fitnessWeights, snapshot, unevaluated} from '../src/fitness';
+import {byFitness, evaluate, fitnessStats, fitnessWeights, snapshot, unevaluated} from '../src/fitness';
 import type {Chromosome} from '../src';
 
 let scored = (_fitness?: number) => ({_fitness});
@@ -17,6 +17,25 @@ describe('Fitness', function () {
         expect(fitnessWeights([NaN, undefined, 1, 3].map(scored))).toEqual([0, 0, 1, 3]);
         expect(fitnessWeights([NaN, -3, -1].map(scored))).toEqual([0, 0, 2]);
         expect(fitnessWeights([NaN, 2, Infinity].map(scored))).toEqual([0, 0, 1]);
+    });
+
+    it('Should describe the fitness of a population', function () {
+        expect(fitnessStats([2, 4, 4, 4, 5, 5, 7, 9].map(scored))).toEqual({
+            fitnessMean: 5, fitnessMedian: 4.5, fitnessVariance: 4, fitnessStdDev: 2
+        });
+        expect(fitnessStats([-3, 0, 9].map(scored))).toMatchObject({fitnessMean: 2, fitnessMedian: 0, fitnessVariance: 26});
+        expect(fitnessStats([scored(7)])).toEqual({
+            fitnessMean: 7, fitnessMedian: 7, fitnessVariance: 0, fitnessStdDev: 0
+        });
+    });
+
+    it('Should only describe finite fitness', function () {
+        expect(fitnessStats([NaN, undefined, -Infinity, 1, 3, Infinity].map(scored))).toEqual({
+            fitnessMean: 2, fitnessMedian: 2, fitnessVariance: 1, fitnessStdDev: 1
+        });
+        expect(fitnessStats([NaN, -Infinity].map(scored))).toEqual({
+            fitnessMean: NaN, fitnessMedian: NaN, fitnessVariance: NaN, fitnessStdDev: NaN
+        });
     });
 
     it('Should skip evaluated chromosomes only when lazy', async function () {

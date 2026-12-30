@@ -1,4 +1,4 @@
-import type { Chromosome, EvaluatedChromosome, FitnessBatchFn, FitnessOptions } from './types';
+import type { Chromosome, EvaluatedChromosome, FitnessBatchFn, FitnessOptions, FitnessStats } from './types';
 
 type Scored = { _fitness?: number };
 
@@ -42,6 +42,22 @@ export async function evaluate<G>(
         }));
     }
     return (population as EvaluatedChromosome<G>[]).slice().sort(byFitness);
+}
+
+/** Expects a sorted population. A single infinite fitness would make every value useless, so only finite ones count. */
+export function fitnessStats(population: Scored[]): FitnessStats {
+    const scores = population.map(score).filter(Number.isFinite);
+    const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
+    const fitnessMean = mean(scores);
+    const fitnessVariance = mean(scores.map(s => (s - fitnessMean) ** 2));
+    const middle = scores.length / 2;
+    return {
+        fitnessMean,
+        //The two middle values, which are the same one when the length is odd
+        fitnessMedian: mean([scores[Math.ceil(middle) - 1], scores[Math.floor(middle)]]),
+        fitnessVariance,
+        fitnessStdDev: Math.sqrt(fitnessVariance)
+    };
 }
 
 /** A copy that keeps its current fitness, whatever happens to the original. */
