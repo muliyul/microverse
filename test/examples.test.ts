@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {StringOptimizer, FormulaFitter, GeneticProgramming, evaluate, toFormula} from '../example';
+import {StringOptimizer, FormulaFitter, GeneticProgramming, TravellingSalesman, evaluate, routeScore, toFormula} from '../example';
 import {mulberry32, type EvaluatedChromosome} from '../src';
 
 describe('Examples', function () {
@@ -56,6 +56,20 @@ describe('Examples', function () {
                     .filter(s => s).reverse().join(' + ');
                 console.log(str);
             });
+        });
+    });
+
+    describe('TravellingSalesman', function () {
+        it('Should find the shortest route', async function () {
+            //On a circle the shortest route is along the circle. The cities are not listed in that order
+            let n = 15;
+            let cities = Array.from({length: n}, (_, i): [number, number] => {
+                let angle = 2 * Math.PI * (i * 4 % n) / n;
+                return [Math.cos(angle), Math.sin(angle)];
+            });
+            let {solution} = await TravellingSalesman(cities, mulberry32(1)).run(200);
+            expect([...solution].sort((a, b) => a - b)).toEqual(cities.map((_, i) => i));
+            expect(-routeScore(solution, cities)).toBeCloseTo(n * 2 * Math.sin(Math.PI / n));
         });
     });
 

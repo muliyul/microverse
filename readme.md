@@ -113,19 +113,61 @@ The crossover, selector, mutator, fitnessFn and fitnessBatchFn may return their 
 * random: `function ()` (optional, default: `mulberry32()`) - returns a number from 0 (inclusive) to 1 (exclusive). It is passed to the selector, crossover and mutator, so use it there instead of `Math.random` to make runs reproducible with `mulberry32(seed)`. Not suitable for cryptography.
 
 #### Scoring on the GPU
-With `fitnessBatchFn` a whole population can be scored by a single WebGPU dispatch. The [GPU formula fitter](example/formula-fitter.gpu.ts) shows how. It takes a `GPUDevice`, which browsers provide through `navigator.gpu`. Node has no WebGPU of its own, but packages such as [webgpu](https://www.npmjs.com/package/webgpu) add it.
+`gpuFitness` creates a `fitnessBatchFn` that scores the whole population with WebGPU. You only write the fitness function, in [WGSL](https://www.w3.org/TR/WGSL/):
+
+```typescript
+    import {Algorithm} from 'microverse';
+    import {gpuFitness} from 'microverse/webgpu';
+
+    let adapter = await navigator.gpu.requestAdapter();
+    let device = await adapter.requestDevice();
+
+    let alg = new Algorithm({
+        //...
+        //Find the chromosome that is the closest to the target
+        fitnessBatchFn: gpuFitness(device, {
+            data: {goal: new Float32Array([1, 2, 3])},
+            wgsl: `
+                fn fitness(start: u32, length: u32) -> f32 {
+                    var sum = 0f;
+                    for (var i = 0u; i < length; i++) {
+                        sum += abs(genes[start + i] - goal[i]);
+                    }
+                    return -sum;
+                }`
+        })
+    });
+```
+
+* wgsl: `String` (required) - code with a `fitness` function. The genes of the chromosome are `genes[start]` to `genes[start + length - 1]`, and chromosomes may have different lengths.
+* genes: `'f32' | 'u32' | 'i32'` (optional, default: `'f32'`) - the type of `genes` in the shader.
+* data: `Object` (optional) - a `Float32Array`, `Uint32Array` or `Int32Array` for everything else the fitness depends on, available in the shader by name. It is uploaded once, later changes to it have no effect.
+* encode: `function (gene)` (required if genes are not numbers) - returns a number for the gene, like `letter => letter.charCodeAt(0)`.
+
+WGSL has no reliable `NaN` or `Infinity`. To rule a chromosome out, return a very low number such as `-3.4e38`.
+
+See the [formula fitter](example/formula-fitter.gpu.ts) and the [travelling salesman](example/travelling-salesman.gpu.ts) for complete examples. Node has no WebGPU of its own, but packages such as [webgpu](https://www.npmjs.com/package/webgpu) provide a device. With that one, keep a reference to the result of `create()` for as long as you use the device, otherwise node may crash:
+
+```typescript
+    import {create} from 'webgpu';
+
+    //Global, so that it is not garbage collected
+    globalThis.gpu = create([]);
+    let adapter = await globalThis.gpu.requestAdapter();
+    let device = await adapter.requestDevice();
+```
 
 It only pays off when there is a lot to score. These are the times to score a population of polynomials with 8 coefficients, and to evolve a whole generation of them (Apple M2 Max, Chrome 159, one CPU thread):
 
 | Points | Population | Fitness CPU | Fitness GPU | Generation CPU | Generation GPU | Generation speedup |
 |-------:|-----------:|------------:|------------:|---------------:|---------------:|-------------------:|
-| 20 | 100 | 0.01 ms | 0.29 ms | 0.06 ms | 0.34 ms | 0.18x |
-| 20 | 10000 | 1.53 ms | 1.49 ms | 8.03 ms | 7.24 ms | 1.1x |
-| 1000 | 100 | 0.66 ms | 1.10 ms | 0.63 ms | 1.15 ms | 0.55x |
-| 1000 | 1000 | 6.68 ms | 1.20 ms | 6.60 ms | 1.75 ms | 3.8x |
-| 1000 | 10000 | 67.63 ms | 3.21 ms | 66.34 ms | 9.63 ms | 6.9x |
-| 10000 | 100 | 6.92 ms | 8.36 ms | 6.76 ms | 8.41 ms | 0.80x |
-| 10000 | 10000 | 676.41 ms | 18.73 ms | 611.33 ms | 24.80 ms | 25x |
+| 20 | 100 | 0.01 ms | 0.28 ms | 0.06 ms | 0.34 ms | 0.18x |
+| 20 | 10000 | 1.49 ms | 0.90 ms | 7.98 ms | 7.00 ms | 1.1x |
+| 1000 | 100 | 0.65 ms | 1.12 ms | 0.62 ms | 1.16 ms | 0.53x |
+| 1000 | 1000 | 6.66 ms | 1.18 ms | 6.44 ms | 1.70 ms | 3.8x |
+| 1000 | 10000 | 66.13 ms | 2.59 ms | 67.47 ms | 10.30 ms | 6.5x |
+| 10000 | 100 | 6.85 ms | 8.45 ms | 7.04 ms | 8.51 ms | 0.83x |
+| 10000 | 10000 | 685.18 ms | 18.98 ms | 622.19 ms | 25.94 ms | 24x |
 
 Shaders calculate with 32 bit floats, so the fitness is slightly different than on the CPU, and the same seed may lead to a different run.
 
