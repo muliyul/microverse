@@ -19,7 +19,7 @@ export default function (target: string, random = mulberry32()) {
         steadyState: true,
         population: population,
         crossover: Crossovers.Uniform,
-        selector: Selectors.Elitism(2),
+        selector: Selectors.Truncation(2),
         mutator: function (dna, random) {
             if (random() >= .1)
                 return;

@@ -61,7 +61,7 @@ The API is the same as in node. The browser build includes a polyfill of node st
     let opts: AlgorithmOptions<number> = {
         population,
         random,
-        selector: Selectors.Elitism(2),
+        selector: Selectors.Truncation(2),
         crossover: Crossovers.Uniform,
         //Find the chromosome with the largest sum
         fitnessFn: chromosome => chromosome.reduce((sum, gene) => sum + gene, 0),
@@ -110,6 +110,7 @@ The crossover, selector, mutator, fitnessFn and fitnessBatchFn may return their 
 * fitnessBatchFn: `function (chromosomes)` (instead of `fitnessFn`) - scores many chromosomes with one call, and returns an array (or typed array) with their fitness in the same order. It is called once per generation, with `lazyEval` only for the chromosomes that have no fitness yet. See [scoring on the GPU](#scoring-on-the-gpu).
 * stopCriteria: `function (leader, population)` (optional, default: `(leader, population) => false`) - A synchronous stop criteria to evaluate for each generation (truthy or falsely).
 * steadyState: (optional, default: `false`) - will determine if the algorithm should use the [steady-state](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) concept.
+* elitism: `Number` (optional, default: `0`) - the part of the population that always survives, from `0` (inclusive) to `1` (exclusive). `0.1` keeps the fittest 10%, and anything above `0` keeps at least the leader. Without it the leader is lost when a selector like `Roulette` doesn't pick it. It has no effect on which parents are selected, for that see `Selectors.Truncation(n)` (`Selectors.Elitism` is its deprecated name).
 * random: `function ()` (optional, default: `mulberry32()`) - returns a number from 0 (inclusive) to 1 (exclusive). It is passed to the selector, crossover and mutator, so use it there instead of `Math.random` to make runs reproducible with `mulberry32(seed)`. Not suitable for cryptography.
 
 #### Scoring on the GPU
@@ -177,7 +178,7 @@ Shaders calculate with 32 bit floats, so the fitness is slightly different than 
     
     let {Crossovers, Selectors} = Operators;
     let {SinglePoint, DoublePoint, Uniform, Arithmetic} = Crossovers;
-    let {Elitism, Roulette, Rank} = Selectors;
+    let {Truncation, Roulette, Rank} = Selectors;
     
     //Returns a selector function that selects 
     //2 parents based on the Roulette Wheel algorithm.

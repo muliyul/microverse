@@ -56,6 +56,11 @@ export type AlgorithmOptions<G = any> = FitnessOptions<G> & {
     /** Replace only the worst individuals in each generation. */
     steadyState?: boolean;
     /**
+     * The part of the population that always survives, whatever the selector does: from 0 (inclusive, the default)
+     * to 1 (exclusive). `0.1` keeps the fittest 10%. Anything above 0 keeps at least the leader.
+     */
+    elitism?: number;
+    /**
      * Passed to the selector, crossover and mutator, `mulberry32()` by default.
      * Use `mulberry32(seed)` for reproducible runs.
      */

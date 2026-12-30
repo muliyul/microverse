@@ -124,8 +124,12 @@ describe('Operators', function () {
                 population.push(x);
             }
             let potentialParents = population.slice(-2);
-            let parents = await Selectors.Elitism(2)(population);
+            let parents = await Selectors.Truncation(2)(population);
             expect(parents).toEqual(potentialParents);
+        });
+
+        it('Should still support the previous name of Truncation', function () {
+            expect(Selectors.Elitism).toBe(Selectors.Truncation);
         });
 
         it('Should select according to Roulette Wheel selection algorithm', async function () {

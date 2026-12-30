@@ -8,7 +8,7 @@ function createEvolution(opts: Partial<Extract<AlgorithmOptions<number>, {fitnes
     return new Evolution<number>({
         population: [[1], [2], [3], [4]],
         crossover: Crossovers.Uniform,
-        selector: Selectors.Elitism(2),
+        selector: Selectors.Truncation(2),
         fitnessFn: c => c[0],
         ...opts
     }, report);
@@ -50,6 +50,55 @@ describe('Evolution', function () {
         expect(leaders[3]._fitness).toBeLessThan(4);
         expect([...solution]).toEqual([4]);
         expect(solution._fitness).toBe(4);
+    });
+
+    describe('Elitism', function () {
+        let population = Array.from({length: 10}, (_, i) => [i + 1]);
+        //The next population after one generation, offspring are 0
+        let next = async (opts: Parameters<typeof createEvolution>[0]) => {
+            let evolution = createEvolution({population, crossover: () => [0], ...opts});
+            await evolve(evolution, 1);
+            return evolution.population.map(c => c[0]);
+        };
+        let worst = (n: number) => (population: any[]) => population.slice(0, n);
+
+        it('Should keep the fittest even if they were not selected', async function () {
+            expect(await next({selector: worst(2)})).toEqual([1, 2, 0, 0, 0, 0, 0, 0, 0, 0]);
+            expect(await next({selector: worst(2), elitism: .3})).toEqual([8, 9, 10, 1, 2, 0, 0, 0, 0, 0]);
+        });
+
+        it('Should not keep an elite twice when it is also a parent', async function () {
+            let selector = (population: any[]) => [population[9], population[9], population[0]];
+            expect(await next({selector, elitism: .2})).toEqual([9, 10, 1, 0, 0, 0, 0, 0, 0, 0]);
+        });
+
+        it('Should keep the size of the population when the elites and parents do not fit', async function () {
+            expect(await next({selector: worst(5), elitism: .8})).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 1, 2]);
+        });
+
+        it('Should keep at least the leader, and make room for at least one offspring', async function () {
+            expect(await next({selector: worst(1), elitism: .001})).toEqual([10, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+            expect(await next({selector: () => [], elitism: .999})).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 0]);
+        });
+
+        it('Should never replace the elites in a steady state', async function () {
+            let steady = {steadyState: true, selector: worst(9)};
+            expect(await next(steady)).toEqual([10, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            expect(await next({...steady, elitism: .3})).toEqual([8, 9, 10, 0, 0, 0, 0, 0, 0, 0]);
+            //Nothing to protect, only the worst are replaced
+            expect(await next({...steady, selector: worst(2), elitism: .3})).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 0, 0]);
+        });
+
+        it('Should never lose the leader', async function () {
+            let {leaders} = await evolve(createEvolution({
+                population,
+                selector: Selectors.Roulette(2),
+                mutator: c => [c[0] + Math.random() - .5],
+                elitism: .1
+            }), 50);
+            let fitness = leaders.slice(1).map(l => l._fitness!);
+            expect(fitness).toEqual([...fitness].sort((a, b) => a - b));
+        });
     });
 
     it('Should treat a missing or NaN fitness as the worst', async function () {
