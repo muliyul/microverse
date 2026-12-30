@@ -108,7 +108,10 @@ The crossover, selector, mutator, fitnessFn and fitnessBatchFn may return their 
 * mutator: `function (chromosome, random)` (optional, default: none) - returns the mutated chromosome, or nothing to keep the one it was given (which may be modified in place).
 * fitnessFn: `function (chromosome)` (required, unless there is a `fitnessBatchFn`) - returns the fitness value for this chromosome. Lowest fitness `-Infinity`, highest fitness `Infinity`. To reverse this effect (in case of Error measurements like RMS) just prepend the negative sign `return -fitness`. A missing or `NaN` fitness counts as the worst.
 * fitnessBatchFn: `function (chromosomes)` (instead of `fitnessFn`) - scores many chromosomes with one call, and returns an array (or typed array) with their fitness in the same order. It is called once per generation, with `lazyEval` only for the chromosomes that have no fitness yet. See [scoring on the GPU](#scoring-on-the-gpu).
-* stopCriteria: `function (leader, population)` (optional, default: `(leader, population) => false`) - A synchronous stop criteria to evaluate for each generation (truthy or falsely).
+* stopCriteria: `function (leader, population, state)` (optional, default: `() => false`) - A synchronous stop criteria to evaluate for each generation (truthy or falsely). `population` is the next one, so offspring in it have no fitness yet. `state` describes the run so far, for example `(leader, population, state) => state.runDuration > 5000 || state.fitnessStdDev < .01`:
+  * generation: starts from 0 in each run.
+  * runDuration: milliseconds since the run started, including the time it waited for readers.
+  * fitnessMean, fitnessMedian, fitnessVariance, fitnessStdDev: of the population the leader was in. Chromosomes with an infinite, missing or `NaN` fitness are left out, and without any others these are `NaN`.
 * steadyState: (optional, default: `false`) - will determine if the algorithm should use the [steady-state](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) concept.
 * elitism: `Number` (optional, default: `0`) - the part of the population that always survives, from `0` (inclusive) to `1` (exclusive). `0.1` keeps the fittest 10%, and anything above `0` keeps at least the leader. Without it the leader is lost when a selector like `Roulette` doesn't pick it. It has no effect on which parents are selected, for that see `Selectors.Truncation(n)` (`Selectors.Elitism` is its deprecated name).
 * random: `function ()` (optional, default: `mulberry32()`) - returns a number from 0 (inclusive) to 1 (exclusive). It is passed to the selector, crossover and mutator, so use it there instead of `Math.random` to make runs reproducible with `mulberry32(seed)`. Not suitable for cryptography.
@@ -178,18 +181,22 @@ Shaders calculate with 32 bit floats, so the fitness is slightly different than 
     
     let {Crossovers, Selectors} = Operators;
     let {SinglePoint, DoublePoint, Uniform, Arithmetic} = Crossovers;
-    let {Truncation, Roulette, Rank} = Selectors;
+    let {Truncation, Roulette, Rank, Tournament, UniformRandom, StochasticUniversal} = Selectors;
     
     //Returns a selector function that selects 
     //2 parents based on the Roulette Wheel algorithm.
     let rws = Roulette(2);
+    
+    //Returns a selector function that selects 2 parents,
+    //each of them the fittest of 3 random chromosomes (2 by default).
+    let tournament = Tournament(2, 3);
     
     //Returns a crossover function that spreads
     //parents traits evenly across a new offspring
     let uxo = Uniform;
 ```
 
-Note: Read more about [crossovers](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) and [selectors](http://www.obitko.com/tutorials/genetic-algorithms/selection.php). 
+Note: Read more about [crossovers](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) and [selectors](http://www.obitko.com/tutorials/genetic-algorithms/selection.php), including [tournament](https://en.wikipedia.org/wiki/Tournament_selection) and [stochastic universal](https://en.wikipedia.org/wiki/Stochastic_universal_sampling) selection.
 
 ## TODO
 - [x] Stream / Generator support as population output. 

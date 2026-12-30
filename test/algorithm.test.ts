@@ -416,6 +416,19 @@ describe('Algorithm', function () {
         await run;
     });
 
+    it('Should start the state of the stop criteria over in each run', async function () {
+        let generations: number[] = [];
+        let alg = createAlgorithm({
+            stopCriteria: (leader, population, {generation}) => {
+                generations.push(generation);
+                return generation === 2;
+            }
+        });
+        await alg.run();
+        await alg.run();
+        expect(generations).toEqual([0, 1, 2, 0, 1, 2]);
+    });
+
     it('Should let timers fire while running', async function () {
         let generations = 0;
         let alg = createAlgorithm({stopCriteria: () => generations > 20000});
