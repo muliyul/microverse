@@ -9,6 +9,15 @@ microverse is a tiny library for quickly prototyping genetic algorithms. current
 #### Install
 `npm i -S microverse`
 
+##### Breaking Changes (unreleased):
+* `run(n)` runs exactly `n` generations (used to be `n + 2`), and `run(0)` runs none (used to run indefinitely).
+* `run()` rejects on failure even if there is an `error` listener (used to resolve with `true`).
+* The global `Promise` is no longer replaced with bluebird. `run()` still returns a bluebird promise.
+* The stream ends when the run is over, waits for slow readers, and drops generations nobody reads. Attach readers before the first generation completes.
+* Piping to a non-object stream writes lines of JSON.
+* `Variable` crossover creates offspring of 1 to `2n - 1` genes (used to be `n` to `2n - 1`, padded with `undefined`).
+* `SinglePoint` and `DoublePoint` only cut where both parents have genes, so offspring of parents with different lengths take the length of one of them.
+
 ##### Breaking Changes (v1.1.0):
 * Chromosomes are now instances of `Array`.
 
@@ -42,8 +51,14 @@ microverse is a tiny library for quickly prototyping genetic algorithms. current
     //Run the algorithm for 100 iterations or until the criteria has met
     alg.run(100).then(info => {...});
     
-    //Pipe the progress (will stream json string 'generation' events)
+    //Pipe the progress (streams 'generation' events as lines of json)
     alg.pipe(process.stdout); 
+    
+    //Or iterate over the generations (breaking out of the loop stops the algorithm)
+    for await (let info of alg) {...}
+    
+    //Stop early, the promise resolves with the best solution so far
+    alg.destroy();
 ```
 
 ##### Options:
@@ -84,7 +99,7 @@ Note: Read more about [crossovers](http://www.obitko.com/tutorials/genetic-algor
 - [x] Stream / Generator support as population output. 
 - [x] Add more crossover functions (Single Point, Double Point, Arithmetic).
 - [x] Add more selector functions (Roulette Wheel, Rank, Steady-State).
-- [ ] Proper object stream output.
+- [x] Proper object stream output.
 - [ ] Add genetic programming example.
 - [ ] Make it available to browsers.
 - [ ] Benchmarks.

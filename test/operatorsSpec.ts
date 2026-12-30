@@ -93,6 +93,44 @@ describe('Operators', function () {
             }
         });
 
+        it('Should only use existing genes when parents have different lengths', function () {
+            let long = [1, 2, 3, 4, 5];
+            let short = [6, 7];
+            for (let name of ['Uniform', 'SinglePoint', 'DoublePoint'] as const) {
+                for (let parents of [[long, short], [short, long]]) {
+                    for (let i = 0; i < 100; i++) {
+                        Crossovers[name](parents, (e, offspring) => {
+                            if (e) throw e;
+                            expect(offspring, name).to.not.include(undefined as any);
+                            expect([long.length, short.length], name).to.include(offspring!.length);
+                        });
+                    }
+                }
+            }
+        });
+
+        it('Should create shorter and longer offspring from existing genes in a variable crossover', function () {
+            let vary = (length: number, parents: string[][]) => {
+                let result: string[] = [];
+                //The first random number decides the length, the rest pick the parents
+                withRandom([length, 0, .99], () => {
+                    Crossovers.Variable(parents, (e, offspring) => {
+                        if (e) throw e;
+                        result = offspring!;
+                    });
+                });
+                return result;
+            };
+            let parents = [['a', 'b', 'c'], ['x', 'y', 'z']];
+            expect(vary(0, parents)).to.have.length(1);
+            expect(vary(.5, parents)).to.have.length(3);
+            expect(vary(.99, parents)).to.have.length(5);
+            for (let length of [0, .5, .99]) {
+                expect(vary(length, parents)).to.not.include(undefined as any);
+                expect(vary(length, [['a', 'b', 'c'], ['x']])).to.not.include(undefined as any);
+            }
+        });
+
         it('Should cross a parent with itself when no distinct parent was selected', function () {
             let parent = [1, 2, 3];
             let results: any[] = [];

@@ -17,19 +17,13 @@ import type {
     StopCriteria
 } from './types';
 
-//Requiring this library has always replaced the global Promise with bluebird
-globalThis.Promise = Bluebird as unknown as PromiseConstructor;
+type Iteratee<T, R> = (item: T, done: Callback<R>) => void;
 
-/** The subset of promisified `async` functions used here */
-interface AsyncPromises {
-    filterPromise<T>(items: T[], fn: (item: T, done: Callback<boolean>) => void): Bluebird<T[]>;
-    eachPromise<T>(items: T[], fn: (item: T, done: Callback<unknown>) => void): Bluebird<void>;
-    sortByPromise<T>(items: T[], fn: (item: T, done: Callback<number>) => void): Bluebird<T[]>;
-    timesPromise<T>(n: number, fn: (i: number, done: Callback<T>) => void): Bluebird<T[]>;
-    nextTickPromise<A, R>(fn: (arg: A, done: Callback<R>) => void, arg: A): Bluebird<R>;
-}
-
-const asyncPromises = Bluebird.promisifyAll(async, { suffix: 'Promise' }) as unknown as AsyncPromises;
+const filter = Bluebird.promisify(async.filter as any) as <T>(items: T[], fn: Iteratee<T, boolean>) => Bluebird<T[]>;
+const each = Bluebird.promisify(async.each as any) as <T>(items: T[], fn: Iteratee<T, unknown>) => Bluebird<void>;
+const sortBy = Bluebird.promisify(async.sortBy as any) as <T>(items: T[], fn: Iteratee<T, number>) => Bluebird<T[]>;
+const times = Bluebird.promisify(async.times as any) as <T>(n: number, fn: Iteratee<number, T>) => Bluebird<T[]>;
+const nextTick = Bluebird.promisify(async.nextTick as any) as <A, R>(fn: Iteratee<A, R>, arg: A) => Bluebird<R>;
 
 function verifyOptions(opts: AlgorithmOptions): void {
     if (!Array.isArray(opts.population)) {
@@ -43,14 +37,6 @@ function verifyOptions(opts: AlgorithmOptions): void {
         throw new Error('A selector function must be provided!');
     if (!opts.crossover)
         throw new Error('A crossover function must be provided!');
-}
-
-//Typed events; the trailing overloads keep the regular stream events available
-export interface Algorithm<G = any> {
-    on<E extends keyof AlgorithmEvents>(event: E, listener: (info: AlgorithmEvents<G>[E]) => void): this;
-    on(event: string | symbol, listener: (...args: any[]) => void): this;
-    once<E extends keyof AlgorithmEvents>(event: E, listener: (info: AlgorithmEvents<G>[E]) => void): this;
-    once(event: string | symbol, listener: (...args: any[]) => void): this;
 }
 
 export class Algorithm<G = any> extends Readable {
@@ -67,6 +53,15 @@ export class Algorithm<G = any> extends Readable {
     protected _memo: Chromosome<G>[];
     protected _currentLeader: Chromosome<G>;
     protected _best: Chromosome<G>;
+    /** The run info delivered with the stream's own `end` event */
+    protected _result: RunInfo<G> | undefined;
+    protected _ended = false;
+    protected _aborted = false;
+    protected _abortError: Error | null = null;
+    /** Whether the stream buffer is full, in which case the run waits for the reader */
+    protected _full = false;
+    protected _onRead: () => void = () => {};
+    protected _pipingBytes = false;
 
     constructor(opts: AlgorithmOptions<G>) {
         verifyOptions(opts);
@@ -89,24 +84,154 @@ export class Algorithm<G = any> extends Readable {
     }
 
     _read(_size: number): void {
-        //TODO: figure out what this is for
+        this._full = false;
+        this._onRead();
+    }
+
+    _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
+        //Streams are also destroyed after a regular end, that doesn't abort anything
+        if (!this._ended) {
+            this._aborted = true;
+            //Node aborts streams when breaking out of `for await`, that's a stop rather than a failure
+            this._abortError = error && error.name === 'AbortError' ? null : error;
+        }
+        this._onRead();
+        callback(error);
+    }
+
+    on<E extends keyof AlgorithmEvents>(event: E, listener: (info: AlgorithmEvents<G>[E]) => void): this;
+    on(event: string | symbol, listener: (...args: any[]) => void): this;
+    on(event: string | symbol, listener: (...args: any[]) => void): this {
+        if (event === 'data' && this._pipingBytes) {
+            const writeLine = (info: GenerationInfo<G>) => listener.call(this, JSON.stringify(info) + '\n');
+            //Same as `once` does, this allows removing it by the original listener (when unpiping)
+            writeLine.listener = listener;
+            return super.on(event, writeLine);
+        }
+        return super.on(event, listener);
+    }
+
+    once<E extends keyof AlgorithmEvents>(event: E, listener: (info: AlgorithmEvents<G>[E]) => void): this;
+    once(event: string | symbol, listener: (...args: any[]) => void): this;
+    once(event: string | symbol, listener: (...args: any[]) => void): this {
+        return super.once(event, listener);
+    }
+
+    emit(event: string | symbol, ...args: any[]): boolean {
+        //The stream emits `end` by itself once everything was read
+        if (event === 'end' && !args.length && this._result)
+            return super.emit(event, this._result);
+        return super.emit(event, ...args);
+    }
+
+    /** Object streams receive the generation events, other streams receive them as lines of JSON. */
+    pipe<T extends NodeJS.WritableStream>(destination: T, options?: { end?: boolean }): T {
+        const state = (destination as any)._writableState;
+        this._pipingBytes = !(state && state.objectMode);
+        try {
+            return super.pipe(destination, options);
+        } finally {
+            this._pipingBytes = false;
+        }
+    }
+
+    protected _hasReader(): boolean {
+        return this.listenerCount('data') + this.listenerCount('readable') > 0;
+    }
+
+    /** Resolves when the reader (if there is one) can take another generation. */
+    protected _waitForReader(): Bluebird<void> {
+        return new Bluebird<void>(resolve => {
+            const check = () => {
+                if (this._full && !this._aborted && this._hasReader())
+                    return;
+                this._onRead = () => {};
+                this.removeListener('removeListener', check);
+                resolve();
+            };
+            this._onRead = check;
+            this.on('removeListener', check);
+            check();
+        });
+    }
+
+    protected _finish(info: RunInfo<G>): RunInfo<G> | Bluebird<RunInfo<G>> {
+        if (this._aborted) {
+            if (this._abortError)
+                throw this._abortError;
+            return info;
+        }
+        if (this._ended) {
+            //A stream can only end once, but the algorithm can run again
+            this.emit('end', info);
+            return info;
+        }
+
+        this._ended = true;
+        this._result = info;
+        if (this._hasReader()) {
+            this.push(null);
+            return info;
+        }
+        return new Bluebird<RunInfo<G>>(resolve => {
+            this.once('end', () => resolve(info));
+            this.once('close', () => resolve(info));
+            this.push(null);
+            //Nobody is reading, so the stream has to be drained for it to end
+            this.resume();
+        });
     }
 
     /**
-     * Runs until the stop criteria is met, or for the given number of iterations.
+     * Runs until the stop criteria is met, or for at most the given number of generations.
      *
-     * Failures are emitted as `error` events: without an `error` listener the
-     * promise rejects, with one it resolves to `true` instead of a `RunInfo`.
+     * The promise rejects when an operator fails. The failure is also emitted as an
+     * `error` event if there is a listener for it. Destroying the algorithm stops the run
+     * after the current generation.
+     *
+     * If the algorithm is being read as a stream, the run waits for slow readers.
      */
     run(iterations?: number): Bluebird<RunInfo<G>> {
-        return runAsync(() => this.generator(), iterations).then(() => {
+        const result = this._iterate(iterations).then(() => {
             const info: RunInfo<G> = {
                 leaders: this._memo,
                 solution: this._best as EvaluatedChromosome<G>
             };
-            this.emit('end', info);
-            return info;
-        }).catch(e => this.emit('error', e) as unknown as RunInfo<G>);
+            return this._finish(info);
+        }).catch((e): RunInfo<G> => {
+            if (this.listenerCount('error') > 0) {
+                //The listener knows about it, so ignoring the returned promise is fine
+                result.suppressUnhandledRejections();
+                //The stream itself emits the error it was destroyed with
+                if (e !== this._abortError)
+                    this.emit('error', e);
+            }
+            throw e;
+        });
+        return result;
+    }
+
+    protected _iterate(iterations?: number): Bluebird<void> {
+        return new Bluebird<void>((resolve, reject) => {
+            const gen = this.generator();
+            let i = 0;
+
+            //Not a chain of nested promises, which would keep growing for as long as the algorithm runs
+            const next = (): void => {
+                try {
+                    if (this._aborted || i++ >= (iterations ?? Infinity))
+                        return resolve();
+                    const result = gen.next();
+                    if (result.done)
+                        return resolve();
+                    result.value.then(() => this._waitForReader()).then(next, reject);
+                } catch (e) {
+                    reject(e);
+                }
+            };
+
+            next();
+        });
     }
 
     *generator(): Generator<Bluebird<GenerationInfo<G>>, void, unknown> {
@@ -120,13 +245,13 @@ export class Algorithm<G = any> extends Readable {
 
         do {
             const generation: Bluebird<GenerationInfo<G>> = lastPromise.then(() => {
-                return asyncPromises.filterPromise(this._population, (c, done) => {
+                return filter(this._population, (c, done) => {
                     //Filter out the evaluated chromosomes
                     done(null, this._lazyEval ? !c._evaluated : true);
                 });
             }).then(unevaluated => {
                 //Evaluate the rest
-                return asyncPromises.eachPromise(unevaluated, (c, done) => {
+                return each(unevaluated, (c, done) => {
                     this._fitnessFn(c, (e, fitness) => {
                         if (e) return done(e);
                         c._evaluated = true;
@@ -135,7 +260,7 @@ export class Algorithm<G = any> extends Readable {
                 });
             }).then(() => {
                 //Sort the population
-                return asyncPromises.sortByPromise(
+                return sortBy(
                     this._population as EvaluatedChromosome<G>[],
                     (c, done) => done(null, c._fitness)
                 );
@@ -153,16 +278,16 @@ export class Algorithm<G = any> extends Readable {
                 });
 
                 //Select new parents
-                return asyncPromises.nextTickPromise(this._selector, sortedPopulation);
+                return nextTick(this._selector, sortedPopulation);
             }).tap(parents => {
                 this.emit('selection', { parents });
 
                 const nOffsprings = this._steadyState ? parents.length : this._populationSize - parents.length;
                 //Perform crossover and mutation
-                return asyncPromises.timesPromise<Chromosome<G>>(nOffsprings, (_i, done) => {
-                    asyncPromises.nextTickPromise(this._crossover, parents).then(offspring => {
+                return times<Chromosome<G>>(nOffsprings, (_i, done) => {
+                    nextTick(this._crossover, parents).then(offspring => {
                         this.emit('crossover', { parents, offspring });
-                        return asyncPromises.nextTickPromise(this._mutator, offspring)
+                        return nextTick(this._mutator, offspring)
                             .then(mutatedOffspring => mutatedOffspring ? mutatedOffspring : offspring);
                     }).then(offspring => done(null, offspring), done);
                 }).then(offsprings => {
@@ -182,7 +307,9 @@ export class Algorithm<G = any> extends Readable {
                 };
 
                 this.emit('generation', event);
-                this.push(event);
+                //Without a reader nothing would ever leave the buffer
+                if (!this._ended && !this._aborted && this._hasReader())
+                    this._full = !this.push(event);
                 return event;
             });
             lastPromise = generation;
@@ -192,29 +319,5 @@ export class Algorithm<G = any> extends Readable {
 
     toString(): string {
         return `Leaders: ${JSON.stringify(this._memo, null, 2)}`;
-    }
-}
-
-function runAsync<T>(
-    generator: () => Generator<Bluebird<T>, void, unknown>,
-    iterations?: number
-): Bluebird<unknown> {
-    let i = 0;
-
-    function handle(gen: Generator<Bluebird<T>, void, unknown>, result: IteratorResult<Bluebird<T>, void>): Bluebird<unknown> {
-        if (result.done || (iterations && i++ > iterations))
-            return Bluebird.resolve<unknown>(result.value);
-
-        return Bluebird.resolve(result.value).then(
-            res => handle(gen, gen.next(res)),
-            err => handle(gen, gen.throw(err))
-        );
-    }
-
-    try {
-        const gen = generator();
-        return handle(gen, gen.next());
-    } catch (ex) {
-        return Bluebird.reject(ex);
     }
 }

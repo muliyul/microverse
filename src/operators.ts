@@ -61,17 +61,12 @@ const selectors = {
 const crossovers = {
     SinglePoint: function <G>(parents: G[][], done: Callback<G[]>): void {
         try {
-            let dnaLength = parents[0].length;
             //Select 2 distinct parents at random
             let [p1, p2] = pickParents(parents);
-            let dna: G[] = [];
+            //Only cut where both parents have genes
+            let dnaLength = Math.min(p1.length, p2.length);
             let singlePoint = Math.floor(Math.random() * dnaLength);
-            for (let i = 0; i < singlePoint; i++) {
-                dna.push(p1[i]);
-            }
-            for (let i = singlePoint; i < dnaLength; i++) {
-                dna.push(p2[i]);
-            }
+            let dna = p1.slice(0, singlePoint).concat(p2.slice(singlePoint));
             done(null, dna)
         } catch (e) {
             done(e);
@@ -79,21 +74,13 @@ const crossovers = {
     },
     DoublePoint: function <G>(parents: G[][], done: Callback<G[]>): void {
         try {
-            let dnaLength = parents[0].length;
             //Select 2 distinct parents at random
             let [p1, p2] = pickParents(parents);
-            let dna: G[] = [];
+            //Only cut where both parents have genes
+            let dnaLength = Math.min(p1.length, p2.length);
             let firstPoint = Math.floor(Math.random() * Math.max(0, dnaLength - 2));
             let secondPoint = firstPoint + Math.floor(Math.random() * (dnaLength - firstPoint + 1));
-            for (let i = 0; i < firstPoint; i++) {
-                dna.push(p1[i]);
-            }
-            for (let i = firstPoint; i < secondPoint; i++) {
-                dna.push(p2[i]);
-            }
-            for (let i = secondPoint; i < dnaLength; i++) {
-                dna.push(p1[i]);
-            }
+            let dna = p1.slice(0, firstPoint).concat(p2.slice(firstPoint, secondPoint), p1.slice(secondPoint));
             done(null, dna)
         } catch (e) {
             done(e);
@@ -104,8 +91,8 @@ const crossovers = {
             let dnaLength = parents[0].length;
             let dna: G[] = [];
             for (let i = 0; i < dnaLength; i++) {
-                let idx = Math.floor(Math.random() * parents.length);
-                dna.push(parents[idx][i]);
+                //Shorter parents have no gene to offer at this position
+                dna.push(pickRandom(parents.filter(p => i < p.length))[i]);
             }
             done(null, dna)
         } catch (e) {
@@ -128,11 +115,15 @@ const crossovers = {
     },
     Variable: function <G>(parents: G[][], done: Callback<G[]>): void {
         try {
-            let dnaLength = parents[0].length + Math.floor(Math.random() * parents[0].length);
+            //Anywhere from a single gene to almost twice the length, averaging the original length
+            let maxLength = Math.max(0, 2 * parents[0].length - 1);
+            let dnaLength = maxLength && 1 + Math.floor(Math.random() * maxLength);
+            let donors = parents.filter(p => p.length);
             let dna: G[] = [];
             for (let i = 0; i < dnaLength; i++) {
-                let idx = Math.floor(Math.random() * parents.length);
-                dna.push(parents[idx][i]);
+                let donor = pickRandom(donors);
+                //Start over from the first gene when the donor runs out
+                dna.push(donor[i % donor.length]);
             }
             done(null, dna);
         } catch (e) {
