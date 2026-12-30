@@ -177,18 +177,22 @@ Shaders calculate with 32 bit floats, so the fitness is slightly different than 
     
     let {Crossovers, Selectors} = Operators;
     let {SinglePoint, DoublePoint, Uniform, Arithmetic} = Crossovers;
-    let {Elitism, Roulette, Rank} = Selectors;
+    let {Elitism, Roulette, Rank, Tournament, UniformRandom, StochasticUniversal} = Selectors;
     
     //Returns a selector function that selects 
     //2 parents based on the Roulette Wheel algorithm.
     let rws = Roulette(2);
+    
+    //Returns a selector function that selects 2 parents,
+    //each of them the fittest of 3 random chromosomes (2 by default).
+    let tournament = Tournament(2, 3);
     
     //Returns a crossover function that spreads
     //parents traits evenly across a new offspring
     let uxo = Uniform;
 ```
 
-Note: Read more about [crossovers](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) and [selectors](http://www.obitko.com/tutorials/genetic-algorithms/selection.php). 
+Note: Read more about [crossovers](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) and [selectors](http://www.obitko.com/tutorials/genetic-algorithms/selection.php), including [tournament](https://en.wikipedia.org/wiki/Tournament_selection) and [stochastic universal](https://en.wikipedia.org/wiki/Stochastic_universal_sampling) selection.
 
 ## TODO
 - [x] Stream / Generator support as population output. 
