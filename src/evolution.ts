@@ -17,8 +17,21 @@ export type Report<G = any> = <E extends Exclude<keyof AlgorithmEvents, 'end'>>(
     info: AlgorithmEvents<G>[E]
 ) => void;
 
-/** Lets timers and I/O run between generations, promises alone would block them for the whole run. */
-export const nextTurn = () => new Promise<void>(resolve => setImmediate(resolve));
+/** Browsers don't have `setImmediate`, and throttle nested timers. Messages are not throttled. */
+function messageImmediate(): (callback: () => void) => void {
+    const { port1, port2 } = new MessageChannel();
+    const callbacks: (() => void)[] = [];
+    port1.onmessage = () => callbacks.shift()!();
+    return callback => {
+        callbacks.push(callback);
+        port2.postMessage(null);
+    };
+}
+
+const immediate = typeof setImmediate === 'function' ? setImmediate : messageImmediate();
+
+/** Lets timers, I/O and rendering run between generations, promises alone would block them for the whole run. */
+export const nextTurn = () => new Promise<void>(resolve => { immediate(resolve); });
 
 /**
  * One run of the genetic algorithm, from a starting population until it stops.
