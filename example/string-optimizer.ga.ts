@@ -1,30 +1,31 @@
-let {Algorithm, Operators} = require('../src');
+import {Algorithm, mulberry32, Operators} from '../src';
 let {Crossovers, Selectors} = Operators;
 
-module.exports = function (target) {
-    let population = [];
+export default function (target: string, random = mulberry32()) {
+    let population: string[][] = [];
 
     for (let i = 0; i < 30; i++) {
         let a = 'a'.charCodeAt(0);
-        let dna = [];
+        let dna: string[] = [];
         for (let j = 0; j < target.length; j++) {
-            let char = String.fromCodePoint(a + Math.floor(Math.random() * ('z'.charCodeAt(0) - a)));
+            let char = String.fromCodePoint(a + Math.floor(random() * ('z'.charCodeAt(0) - a)));
             dna.push(char);
         }
         population.push(dna);
     }
 
     return new Algorithm({
+        random,
         steadyState: true,
         population: population,
         crossover: Crossovers.Uniform,
         selector: Selectors.Elitism(2),
-        mutator: function (dna, done) {
-            if (Math.random() >= .1)
+        mutator: function (dna, done, random) {
+            if (random() >= .1)
                 return done();
-            let i = Math.floor(Math.random() * dna.length);
+            let i = Math.floor(random() * dna.length);
             let char = dna[i];
-            let step = -3 + Math.floor(Math.random() * 6);
+            let step = -3 + Math.floor(random() * 6);
             dna[i] = String.fromCharCode(
                 Number(char.charCodeAt(0) + step)
             );
@@ -36,7 +37,7 @@ module.exports = function (target) {
             }).reduce((p, c) => p + c, 0);
             done(null, fitness);
         },
-        stopCriteria: function (leader, population) {
+        stopCriteria: function (leader) {
             return leader.join('') === target;
         }
     });

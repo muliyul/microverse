@@ -1,4 +1,4 @@
-<img src="https://travis-ci.org/muliyul/microverse.svg?branch=master">
+<a href="https://github.com/muliyul/microverse/actions/workflows/test.yml"><img src="https://github.com/muliyul/microverse/actions/workflows/test.yml/badge.svg?branch=master" alt="Tests"></a>
 <p align="center">
   <img src="logo.png" width="85" height="85"/>
 </p>
@@ -7,58 +7,94 @@
 microverse is a tiny library for quickly prototyping genetic algorithms. currently only compatible with node.
 
 #### Install
-`npm i -S microverse`
+`npm i microverse`
+
+Type definitions are included. In CommonJS use `let {Algorithm, Operators} = require('microverse');`
+
+##### Breaking Changes (unreleased):
+* `run(n)` runs exactly `n` generations (used to be `n + 2`), and `run(0)` runs none (used to run indefinitely).
+* `run()` rejects on failure even if there is an `error` listener (used to resolve with `true`).
+* bluebird is gone: `run()` and `generator()` use native promises, so bluebird methods like `.tap()` are not available on them, and the global `Promise` is no longer replaced. A failed `run()` that nobody handles (with `catch` or an `error` listener) crashes the process, like any unhandled rejection in node.
+* The stream ends when the run is over, waits for slow readers, and drops generations nobody reads. Attach readers before the first generation completes.
+* Piping to a non-object stream writes lines of JSON.
+* `Variable` crossover creates offspring of 1 to `2n - 1` genes (used to be `n` to `2n - 1`, padded with `undefined`).
+* `SinglePoint` and `DoublePoint` only cut where both parents have genes, so offspring of parents with different lengths take the length of one of them.
 
 ##### Breaking Changes (v1.1.0):
 * Chromosomes are now instances of `Array`.
 
 ##### Usage (TL;DR):
 
-```javascript
-    let {Algorithm, Operators} = require('microverse');
+```typescript
+    import {Algorithm, mulberry32, Operators, type AlgorithmOptions} from 'microverse';
+    
     let {Crossovers, Selectors} = Operators;
     
-    let population = [];
+    //The same seed always gives the same run. Leave the seed out for a different run every time
+    let random = mulberry32(42);
     
     //Generate a random population somehow
-    for (let i = 0; i < 5; i++) {
-        let chromosome = [...];
-        population.push(chromosome);
+    let population: number[][] = [];
+    for (let i = 0; i < 10; i++) {
+        population.push([random(), random(), random()]);
     }
     
-    let opts = {...};
+    let opts: AlgorithmOptions<number> = {
+        population,
+        random,
+        selector: Selectors.Elitism(2),
+        crossover: Crossovers.Uniform,
+        //Find the chromosome with the largest sum
+        fitnessFn: (chromosome, done) => done(null, chromosome.reduce((sum, gene) => sum + gene, 0)),
+        stopCriteria: leader => leader._fitness > 2.5
+    };
     let alg = new Algorithm(opts);
     
     //Subscribe to events
-    alg.on('evaluation', info => {...});
-    alg.on('selection', info => {...});
-    alg.on('crossover', info => {...});
-    alg.on('generation', info => {...});
-    alg.on('end', info => {...});
+    alg.on('evaluation', ({leader, population}) => {});
+    alg.on('selection', ({parents}) => {});
+    alg.on('crossover', ({parents, offspring}) => {});
+    alg.on('generation', ({generation, leader, parents, population}) => {});
+    alg.on('end', ({leaders, solution}) => {});
     
-    //Run the algorithm indefinitely or until the criteria has met
-    alg.run().then(info => {...});
+    //Pipe the progress (streams 'generation' events as lines of json)
+    alg.pipe(process.stdout);
     
-    //Run the algorithm for 100 iterations or until the criteria has met
-    alg.run(100).then(info => {...});
-    
-    //Pipe the progress (will stream json string 'generation' events)
-    alg.pipe(process.stdout); 
+    //Run the algorithm for 100 generations or until the criteria has been met.
+    //Without a number it runs until the criteria has been met
+    let {solution} = await alg.run(100);
+    console.log(solution, solution._fitness);
+```
+
+Instead of piping, you can iterate over the generations:
+
+```typescript
+    let run = alg.run(100);
+    for await (let {generation, leader} of alg) {
+        console.log(generation, leader._fitness);
+        //Breaking out of the loop stops the algorithm, and so does alg.destroy()
+        if (leader._fitness > 2) break;
+    }
+    //Resolves with the best solution so far
+    let {solution} = await run;
 ```
 
 ##### Options:
 * lazyEval: `Boolean` (optional, default: `false`) - will evaluate each solution only once.
 * population: `Array` (required) - an array of chromosomes.
-* crossover: `function (parents, done)` (required) - errback accepts the offspring created.
-* selector: `function (population, done)` (required) - errback accepts the selected parents from the population created.
-* mutator: `function (chromosome, done)` (optional, default: `(chromosome, done) => done()`). errback accepts the mutated chromosome (falsely for unchanged).
-* fitnessFn: `function (chromosome, done)` (required) - errback accepts the fitness value for this chromosome. Lowest fitness `-Infinity`, highest fitness `Infinity`. To reverse this effect (in case of Error measurements like RMS) just prepend the negative sign `done(null, -fitness)`
+* crossover: `function (parents, done, random)` (required) - errback accepts the offspring created.
+* selector: `function (population, done, random)` (required) - errback accepts the selected parents from the population created.
+* mutator: `function (chromosome, done, random)` (optional, default: `(chromosome, done) => done()`). errback accepts the mutated chromosome (falsely for unchanged).
+* fitnessFn: `function (chromosome, done)` (required) - errback accepts the fitness value for this chromosome. Lowest fitness `-Infinity`, highest fitness `Infinity`. To reverse this effect (in case of Error measurements like RMS) just prepend the negative sign `done(null, -fitness)`. A missing or `NaN` fitness counts as the worst.
 * stopCriteria: `function (leader, population)` (optional, default: `(leader, population) => false`) - A synchronous stop criteria to evaluate for each generation (truthy or falsely).
 * steadyState: (optional, default: `false`) - will determine if the algorithm should use the [steady-state](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) concept.
+* random: `function ()` (optional, default: `mulberry32()`) - returns a number from 0 (inclusive) to 1 (exclusive). It is passed to the selector, crossover and mutator, so use it there instead of `Math.random` to make runs reproducible with `mulberry32(seed)`. Not suitable for cryptography.
 
 #### Factories:
-```javascript
-    let {Crossovers, Selectors} = require('microverse').Operators;
+```typescript
+    import {Operators} from 'microverse';
+    
+    let {Crossovers, Selectors} = Operators;
     let {SinglePoint, DoublePoint, Uniform, Arithmetic} = Crossovers;
     let {Elitism, Roulette, Rank} = Selectors;
     
@@ -77,7 +113,7 @@ Note: Read more about [crossovers](http://www.obitko.com/tutorials/genetic-algor
 - [x] Stream / Generator support as population output. 
 - [x] Add more crossover functions (Single Point, Double Point, Arithmetic).
 - [x] Add more selector functions (Roulette Wheel, Rank, Steady-State).
-- [ ] Proper object stream output.
+- [x] Proper object stream output.
 - [ ] Add genetic programming example.
 - [ ] Make it available to browsers.
 - [ ] Benchmarks.
@@ -86,3 +122,7 @@ Note: Read more about [crossovers](http://www.obitko.com/tutorials/genetic-algor
 Install dependencies: `npm i`
 
 Run tests: `npm test`
+
+Type check: `npm run typecheck`
+
+Build to `dist`: `npm run build`
