@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {StringOptimizer, FormulaFitter} from '../example';
+import {StringOptimizer, FormulaFitter, GeneticProgramming, evaluate, toFormula} from '../example';
 import {mulberry32, type EvaluatedChromosome} from '../src';
 
 describe('Examples', function () {
@@ -56,6 +56,26 @@ describe('Examples', function () {
                     .filter(s => s).reverse().join(' + ');
                 console.log(str);
             });
+        });
+    });
+
+    describe('GeneticProgramming', function () {
+        it('Should evaluate and print programs in prefix notation', function () {
+            //Operand order matters for subtraction
+            expect(evaluate(['-', '*', 'x', 'x', 3], 5)).toBe(22);
+            expect(toFormula(['-', '*', 'x', 'x', 3])).toBe('((x * x) - 3)');
+        });
+
+        it('Should find the program', async function () {
+            let f = (x: number) => x ** 3 - 2 * x + 1;
+            let target: [number, number][] = [];
+            for (let x = -3; x <= 3; x += .5)
+                target.push([x, f(x)]);
+            let {solution} = await GeneticProgramming(target, mulberry32(1)).run(200);
+            console.log(toFormula(solution));
+            //Including inputs that were not part of the examples
+            for (let x of [-4.2, .3, 10])
+                expect(evaluate(solution, x)).toBeCloseTo(f(x));
         });
     });
 });
