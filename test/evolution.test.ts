@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {Operators, type AlgorithmOptions, type EvaluationInfo} from '../src';
+import {Operators, type AlgorithmOptions, type EvaluationInfo, type RunState} from '../src';
 import {Evolution, type Report} from '../src/evolution';
 
 let {Crossovers, Selectors} = Operators;
@@ -141,6 +141,27 @@ describe('Evolution', function () {
             expect(solution._fitness).toBe(4);
             expect(evolution.population.map(c => c[0])).toEqual([3, 4, 0, 0]);
         }
+    });
+
+    it('Should give the stop criteria the state of the run', async function () {
+        let states: RunState[] = [];
+        let evolution = createEvolution({
+            //The offspring are far worse, but they are only evaluated in the next generation
+            crossover: () => [-96],
+            stopCriteria: (leader, population, state) => {
+                states.push(state);
+                return state.generation === 1;
+            }
+        });
+        for await (let _ of evolution.generations())
+            await new Promise(resolve => setTimeout(resolve, 20));
+        expect(states).toMatchObject([
+            {generation: 0, fitnessMean: 2.5, fitnessMedian: 2.5, fitnessVariance: 1.25, fitnessStdDev: Math.sqrt(1.25)},
+            {generation: 1, fitnessMean: -46.25, fitnessMedian: -46.5}
+        ]);
+        //Timers may fire slightly early
+        expect(states[0].runDuration).toBeGreaterThan(15);
+        expect(states[1].runDuration - states[0].runDuration).toBeGreaterThan(15);
     });
 
     it('Should report events in order', async function () {

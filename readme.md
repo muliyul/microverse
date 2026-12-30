@@ -108,7 +108,10 @@ The crossover, selector, mutator, fitnessFn and fitnessBatchFn may return their 
 * mutator: `function (chromosome, random)` (optional, default: none) - returns the mutated chromosome, or nothing to keep the one it was given (which may be modified in place).
 * fitnessFn: `function (chromosome)` (required, unless there is a `fitnessBatchFn`) - returns the fitness value for this chromosome. Lowest fitness `-Infinity`, highest fitness `Infinity`. To reverse this effect (in case of Error measurements like RMS) just prepend the negative sign `return -fitness`. A missing or `NaN` fitness counts as the worst.
 * fitnessBatchFn: `function (chromosomes)` (instead of `fitnessFn`) - scores many chromosomes with one call, and returns an array (or typed array) with their fitness in the same order. It is called once per generation, with `lazyEval` only for the chromosomes that have no fitness yet. See [scoring on the GPU](#scoring-on-the-gpu).
-* stopCriteria: `function (leader, population)` (optional, default: `(leader, population) => false`) - A synchronous stop criteria to evaluate for each generation (truthy or falsely).
+* stopCriteria: `function (leader, population, state)` (optional, default: `() => false`) - A synchronous stop criteria to evaluate for each generation (truthy or falsely). `population` is the next one, so offspring in it have no fitness yet. `state` describes the run so far, for example `(leader, population, state) => state.runDuration > 5000 || state.fitnessStdDev < .01`:
+  * generation: starts from 0 in each run.
+  * runDuration: milliseconds since the run started, including the time it waited for readers.
+  * fitnessMean, fitnessMedian, fitnessVariance, fitnessStdDev: of the population the leader was in. Chromosomes with an infinite, missing or `NaN` fitness are left out, and without any others these are `NaN`.
 * steadyState: (optional, default: `false`) - will determine if the algorithm should use the [steady-state](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) concept.
 * random: `function ()` (optional, default: `mulberry32()`) - returns a number from 0 (inclusive) to 1 (exclusive). It is passed to the selector, crossover and mutator, so use it there instead of `Math.random` to make runs reproducible with `mulberry32(seed)`. Not suitable for cryptography.
 
