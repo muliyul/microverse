@@ -25,6 +25,17 @@ const {metafile} = await build({
     logLevel: 'info'
 });
 
+//Doesn't need any polyfills
+await build({
+    absWorkingDir: root,
+    entryPoints: ['src/webgpu.ts'],
+    outfile: 'dist/webgpu.mjs',
+    minify: true,
+    format: 'esm',
+    target: 'es2020',
+    logLevel: 'info'
+});
+
 //The bundle contains the polyfills, so their licenses have to come with it
 const packages = new Set(Object.keys(metafile.inputs).flatMap(path => path.match(/^node_modules\/(@[^/]+\/)?[^/]+/)?.[0] ?? []));
 const licenses = [...packages].sort().map(path => {

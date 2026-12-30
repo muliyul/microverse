@@ -11,6 +11,7 @@ export default defineConfig({
                 resolve: {
                     alias: [
                         {find: /^\.\.\/src$/, replacement: fileURLToPath(new URL('dist/browser.mjs', import.meta.url))},
+                        {find: /^\.\.\/src\/webgpu$/, replacement: fileURLToPath(new URL('dist/webgpu.mjs', import.meta.url))},
                         {find: /^stream$/, replacement: 'readable-stream'},
                         {find: /^buffer$/, replacement: 'buffer/'}
                     ]
