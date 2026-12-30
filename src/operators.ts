@@ -7,6 +7,13 @@ const defaultRandom = mulberry32();
 
 type Scored = { _fitness: number };
 
+/** Selects the fittest chromosomes. */
+function truncation(nParents: number) {
+    return async <T>(population: T[]): Promise<T[]> => {
+        return population.slice(-nParents);
+    }
+}
+
 function pickRandom<T>(items: T[], random: Random): T {
     return items[Math.floor(random() * items.length)];
 }
@@ -56,11 +63,9 @@ function spinEvenly<T>(population: T[], weights: number[], nParents: number, ran
 }
 
 const selectors = {
-    Elitism: function (nParents: number) {
-        return async <T>(population: T[]): Promise<T[]> => {
-            return population.slice(-nParents);
-        }
-    },
+    Truncation: truncation,
+    /** @deprecated Renamed to `Truncation`. To keep the fittest whatever the selector does, use the `elitism` option. */
+    Elitism: truncation,
     Roulette: function (nParents: number) {
         return async function <T extends Scored>(population: T[], random: Random = defaultRandom): Promise<T[]> {
             return spin(population, fitnessWeights(population), nParents, random);

@@ -43,7 +43,7 @@ export default function (
     return new Algorithm<number>({
         random,
         population: Array.from({length: 200}, shuffled),
-        selector: Operators.Selectors.Elitism(40),
+        selector: Operators.Selectors.Truncation(40),
         //Takes a part of one parent, and the other cities in the order of another. The crossovers
         //of the library mix genes by position, which would visit some cities twice and miss others
         crossover: function (parents, random) {

@@ -19,6 +19,8 @@ function verifyOptions(opts: AlgorithmOptions): void {
         throw new Error('A selector function must be provided!');
     if (!opts.crossover)
         throw new Error('A crossover function must be provided!');
+    if (opts.elitism !== undefined && !(opts.elitism >= 0 && opts.elitism < 1))
+        throw new Error('Elitism must be a fraction of the population, from 0 (inclusive) to 1 (exclusive)');
 }
 
 /** Runs evolutions, and delivers their generations as events and as a stream. */

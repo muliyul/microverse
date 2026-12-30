@@ -44,6 +44,8 @@ export class Evolution<G = any> {
     private readonly _random: Random;
     private readonly _report: Report<G>;
     private readonly _size: number;
+    /** How many of the fittest always survive */
+    private readonly _nElites: number;
     private readonly _leaders: Chromosome<G>[];
     private _population: Chromosome<G>[];
     private _best: Chromosome<G>;
@@ -58,6 +60,10 @@ export class Evolution<G = any> {
         this._report = report;
         this._population = opts.population.slice();
         this._size = this._population.length;
+        //Keep at least the leader, and leave room for at least one offspring
+        this._nElites = opts.elitism
+            ? Math.min(Math.max(Math.round(opts.elitism * this._size), 1), this._size - 1)
+            : 0;
         this._best = snapshot(this._population[0]);
         this._leaders = [this._best];
     }
@@ -111,15 +117,28 @@ export class Evolution<G = any> {
         const parents = await this._opts.selector(population, this._random);
         this._report('selection', { parents });
 
-        const nOffsprings = this._opts.steadyState ? parents.length : this._size - parents.length;
+        const survivors: Chromosome<G>[] = this._survivors(population, parents);
+        const nOffsprings = this._size - survivors.length;
         const offsprings = await Promise.all(Array.from({ length: nOffsprings }, () => this._reproduce(parents)));
-        //Either replace the worst individuals, or everyone but the parents
-        const survivors: Chromosome<G>[] = this._opts.steadyState ? population.slice(parents.length) : parents;
         this._population = survivors.concat(offsprings);
 
         const info: GenerationInfo<G> = { generation, leader, parents, population: this._population };
         this._report('generation', info);
         return info;
+    }
+
+    /** Everyone but the worst in a steady state, otherwise the parents. The elites survive either way. */
+    private _survivors(
+        population: EvaluatedChromosome<G>[],
+        parents: EvaluatedChromosome<G>[]
+    ): EvaluatedChromosome<G>[] {
+        if (this._opts.steadyState)
+            return population.slice(Math.min(parents.length, this._size - this._nElites));
+        if (!this._nElites)
+            return parents;
+        const elites = population.slice(-this._nElites);
+        const others = parents.filter(p => !elites.includes(p));
+        return elites.concat(others.slice(0, this._size - elites.length));
     }
 
     private async _reproduce(parents: EvaluatedChromosome<G>[]): Promise<Chromosome<G>> {

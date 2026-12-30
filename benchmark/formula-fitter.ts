@@ -64,7 +64,7 @@ export async function measure(device: GPUDevice, points: number, size: number): 
         let generations = new Algorithm<number>({
             population,
             random: mulberry32(1),
-            selector: Operators.Selectors.Elitism(10),
+            selector: Operators.Selectors.Truncation(10),
             crossover: Operators.Crossovers.SinglePoint,
             mutator: (dna, random) => { dna[Math.floor(random() * nGenes)] += random() - .5; },
             ...fitness

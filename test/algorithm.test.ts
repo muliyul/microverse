@@ -10,7 +10,7 @@ function createAlgorithm(opts: Partial<Extract<AlgorithmOptions<number>, {fitnes
     return new Algorithm<number>({
         population: [[1], [2], [3], [4]],
         crossover: Crossovers.Uniform,
-        selector: Selectors.Elitism(2),
+        selector: Selectors.Truncation(2),
         fitnessFn: c => c[0],
         ...opts
     });
@@ -22,7 +22,7 @@ describe('Algorithm', function () {
             new Algorithm({
                 population: [],
                 crossover: Crossovers.Uniform,
-                selector: Selectors.Elitism(2),
+                selector: Selectors.Truncation(2),
                 mutator: function () {
                 },
                 fitnessFn: function () {
@@ -35,7 +35,7 @@ describe('Algorithm', function () {
             // @ts-expect-error crossover is required
             new Algorithm({
                 population: [[1, 2, 3]],
-                selector: Selectors.Elitism(2),
+                selector: Selectors.Truncation(2),
                 mutator: function () {
                 },
                 fitnessFn: function () {
@@ -48,7 +48,7 @@ describe('Algorithm', function () {
             new Algorithm({
                 population: [[1, 2, 3]],
                 crossover: Crossovers.Uniform,
-                selector: Selectors.Elitism(2),
+                selector: Selectors.Truncation(2),
                 mutator: function () {
                 },
                 fitnessFn: function () {
@@ -61,7 +61,7 @@ describe('Algorithm', function () {
             new Algorithm({
                 population: [[1, 2, 3]],
                 crossover: Crossovers.Uniform,
-                selector: Selectors.Elitism(2),
+                selector: Selectors.Truncation(2),
                 fitnessFn: function () {
                     return 0;
                 }
@@ -73,7 +73,7 @@ describe('Algorithm', function () {
             new Algorithm({
                 population: [[1, 2, 3]],
                 crossover: Crossovers.Uniform,
-                selector: Selectors.Elitism(2),
+                selector: Selectors.Truncation(2),
                 mutator: function () {
                 }
             })
@@ -112,7 +112,7 @@ describe('Algorithm', function () {
         return new Algorithm({
             population: [[1, 2], [2, 3], [3, 4]],
             crossover: Crossovers.Uniform,
-            selector: Selectors.Elitism(2),
+            selector: Selectors.Truncation(2),
             fitnessFn: c => c[0]
         }).run(3).then(info => {
             expect(info.solution._fitness).toBe(3);
@@ -123,7 +123,7 @@ describe('Algorithm', function () {
         let failing = () => new Algorithm({
             population: [[1], [2], [3], [4]],
             crossover: Crossovers.Uniform,
-            selector: Selectors.Elitism(2),
+            selector: Selectors.Truncation(2),
             fitnessFn: c => c[0],
             [operator]: () => Promise.reject(new Error('boom'))
         });
@@ -365,7 +365,7 @@ describe('Algorithm', function () {
         let first = await alg.run(2);
         let second = await alg.run(1);
         expect([first.leaders.length, second.leaders.length]).toEqual([3, 2]);
-        //Elitism only keeps 3 and 4
+        //Truncation only keeps 3 and 4
         expect(populations[2].every(c => c[0] >= 3)).toBe(true);
     });
 
@@ -399,6 +399,13 @@ describe('Algorithm', function () {
         await alg.run(1);
         //4 to begin with, and then the 2 offspring
         expect(evaluated).toBe(6);
+    });
+
+    it('Should only accept a fraction as elitism', function () {
+        for (let elitism of [-.1, 1, 2, NaN])
+            expect(() => createAlgorithm({elitism}), String(elitism)).toThrow('Elitism must be a fraction');
+        for (let elitism of [0, .5, undefined])
+            expect(() => createAlgorithm({elitism}), String(elitism)).not.toThrow();
     });
 
     it('Should return native promises', async function () {
@@ -478,7 +485,7 @@ describe('Algorithm', function () {
         let alg = new Algorithm<number>({
             population: [[1], [4], [2], [3]],
             crossover: () => [7],
-            selector: Selectors.Elitism(2),
+            selector: Selectors.Truncation(2),
             lazyEval: true,
             fitnessBatchFn: async function (this: unknown, chromosomes) {
                 contexts.add(this);
@@ -497,7 +504,7 @@ describe('Algorithm', function () {
         let alg = new Algorithm<number>({
             population: [[1], [2], [3]],
             crossover: Crossovers.Uniform,
-            selector: Selectors.Elitism(2),
+            selector: Selectors.Truncation(2),
             fitnessBatchFn: () => { throw new Error('boom'); }
         });
         await expect(alg.run(1)).rejects.toThrow('boom');
@@ -508,7 +515,7 @@ describe('Algorithm', function () {
         expect(() => new Algorithm<number>({
             population: [[1], [2], [3]],
             crossover: Crossovers.Uniform,
-            selector: Selectors.Elitism(2),
+            selector: Selectors.Truncation(2),
             fitnessFn: c => c[0],
             fitnessBatchFn: chromosomes => chromosomes.map(c => c[0])
         })).toThrow('not both');
