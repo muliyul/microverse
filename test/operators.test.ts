@@ -184,5 +184,68 @@ describe('Operators', function () {
             let parents = await Selectors.Rank(nParents)(population);
             expect(parents.length).toBe(nParents);
         });
+
+        describe('Tournament', function () {
+            let population = [1, 2, 3, 4].map(_fitness => ({_fitness}));
+
+            it('Should select the fittest of each tournament', async function () {
+                let parents = await Selectors.Tournament(2, 3)(population, sequence([.3, .6, 0, .1, 0, .2]));
+                expect(parents.map(p => p._fitness)).toEqual([3, 1]);
+            });
+
+            it('Should hold tournaments of 2 by default', async function () {
+                let parents = await Selectors.Tournament(2)(population, sequence([0, .3, .99, .6]));
+                expect(parents.map(p => p._fitness)).toEqual([2, 4]);
+            });
+
+            it('Should reject an invalid size', function () {
+                for (let size of [0, -1, 1.5, NaN])
+                    expect(() => Selectors.Tournament(2, size)).toThrow('Tournament size');
+            });
+        });
+
+        it('Should select uniformly at random regardless of fitness', async function () {
+            let population = [-Infinity, 0, 5, 1000].map(_fitness => ({_fitness}));
+            let parents = await Selectors.UniformRandom(4)(population, sequence([0, .25, .5, .75]));
+            expect(parents).toEqual(population);
+        });
+
+        describe('StochasticUniversal', function () {
+            let spin = async (fitnesses: number[], nParents: number, offset: number) => {
+                let population = fitnesses.map(_fitness => ({_fitness}));
+                //Throws if it takes more than a single random number
+                let calls = 0;
+                let random = () => {
+                    if (calls++) throw new Error('random was called more than once');
+                    return offset;
+                };
+                let parents = await Selectors.StochasticUniversal(nParents)(population, random);
+                return parents.map(p => p._fitness);
+            };
+
+            it('Should select each chromosome in proportion to its fitness', async function () {
+                for (let offset of [0, .5, .99])
+                    expect(await spin([1, 3], 4, offset)).toEqual([1, 3, 3, 3]);
+            });
+
+            it('Should never select a chromosome without a share', async function () {
+                for (let offset of [0, .5, .99]) {
+                    expect(await spin([0, 0, 2], 2, offset)).toEqual([2, 2]);
+                    expect(await spin([-Infinity, -3, -1], 2, offset)).toEqual([-1, -1]);
+                    expect(await spin([1, 2, Infinity], 2, offset)).toEqual([Infinity, Infinity]);
+                }
+            });
+
+            it('Should select evenly when every fitness is the same', async function () {
+                let population = [{_fitness: 0}, {_fitness: 0}, {_fitness: 0}];
+                let parents = await Selectors.StochasticUniversal(3)(population, () => .5);
+                parents.forEach((p, i) => expect(p).toBe(population[i]));
+            });
+
+            it('Should stay on the wheel despite rounding errors', async function () {
+                let parents = await spin(Array(10).fill(.1), 1000, 1 - Number.EPSILON / 2);
+                expect(parents).toEqual(Array(1000).fill(.1));
+            });
+        });
     });
 });

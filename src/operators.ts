@@ -35,6 +35,26 @@ function spin<T>(population: T[], weights: number[], nParents: number, random: R
     return parents;
 }
 
+/** Spins once, with evenly spaced pointers instead of a single one. */
+function spinEvenly<T>(population: T[], weights: number[], nParents: number, random: Random): T[] {
+    let total = weights.reduce((sum, w) => sum + w, 0);
+    //Nothing to tell the chromosomes apart
+    if (!(total > 0))
+        return spinEvenly(population, population.map(() => 1), nParents, random);
+    let offset = random();
+    let parents: T[] = [];
+    let i = 0;
+    let sum = weights[0];
+    for (let n = 0; n < nParents; n++) {
+        let pointer = (n + offset) / nParents * total;
+        //Rounding errors must not push the last pointer off the wheel
+        while (sum <= pointer && i < population.length - 1)
+            sum += weights[++i];
+        parents.push(population[i]);
+    }
+    return parents;
+}
+
 const selectors = {
     Elitism: function (nParents: number) {
         return async <T>(population: T[]): Promise<T[]> => {
@@ -50,6 +70,32 @@ const selectors = {
         return async function <T extends Scored>(population: T[], random: Random = defaultRandom): Promise<T[]> {
             //The population is sorted by fitness, so the position is the rank
             return spin(population, population.map((_, i) => i + 1), nParents, random);
+        };
+    },
+    /** Each parent is the fittest of `size` chromosomes picked at random. A larger size favors fitter chromosomes. */
+    Tournament: function (nParents: number, size: number = 2) {
+        if (!Number.isInteger(size) || size < 1)
+            throw new Error('Tournament size must be a positive integer');
+        return async function <T>(population: T[], random: Random = defaultRandom): Promise<T[]> {
+            return Array.from({ length: nParents }, () => {
+                //The population is sorted by fitness, so the highest position wins
+                let winner = 0;
+                for (let i = 0; i < size; i++)
+                    winner = Math.max(winner, Math.floor(random() * population.length));
+                return population[winner];
+            });
+        };
+    },
+    /** Ignores the fitness, every chromosome is as likely to be selected. */
+    UniformRandom: function (nParents: number) {
+        return async function <T>(population: T[], random: Random = defaultRandom): Promise<T[]> {
+            return Array.from({ length: nParents }, () => pickRandom(population, random));
+        };
+    },
+    /** Like Roulette, but the number of times each chromosome is selected stays close to its share of the fitness. */
+    StochasticUniversal: function (nParents: number) {
+        return async function <T extends Scored>(population: T[], random: Random = defaultRandom): Promise<T[]> {
+            return spinEvenly(population, fitnessWeights(population), nParents, random);
         };
     }
 };

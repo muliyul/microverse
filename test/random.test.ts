@@ -16,7 +16,7 @@ describe('Random', function () {
     });
 
     it('Should reproduce a run for every built-in operator given the same seed', async function () {
-        let run = (selector: 'Roulette' | 'Rank', crossover: keyof typeof Crossovers, seed: number) => {
+        let run = (selector: Exclude<keyof typeof Selectors, 'Elitism'>, crossover: keyof typeof Crossovers, seed: number) => {
             let random = mulberry32(seed);
             let population = Array.from({length: 10}, () => Array.from({length: 6}, random));
             let history: number[][][] = [];
@@ -31,7 +31,7 @@ describe('Random', function () {
             alg.on('generation', info => history.push(info.population.map(c => [...c])));
             return alg.run(5).then(() => history);
         };
-        for (let selector of ['Roulette', 'Rank'] as const) {
+        for (let selector of ['Roulette', 'Rank', 'Tournament', 'UniformRandom', 'StochasticUniversal'] as const) {
             for (let crossover of Object.keys(Crossovers) as (keyof typeof Crossovers)[]) {
                 //Simultaneous runs must not influence each other
                 let [a, b, other] = await Promise.all([
