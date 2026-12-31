@@ -15,6 +15,8 @@ export interface RaceOptions {
     target: Target;
     points: number;
     population: number;
+    /** All of them a little at a time, or each until it is done. */
+    order: 'turns' | 'sequence';
 }
 
 /** How each of them is doing after the same time. */
@@ -29,8 +31,10 @@ export interface Lane {
 }
 
 export interface RaceUpdate {
-    /** Milliseconds that each of them had so far. */
-    time: number;
+    /** From 0 to 1. */
+    progress: number;
+    /** The one that is running, when it is one after the other. */
+    running?: Engine;
     lanes: Lane[];
     done: boolean;
 }

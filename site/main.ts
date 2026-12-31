@@ -112,16 +112,12 @@ function stopRace(status = '') {
     $('#race-status').textContent = status;
 }
 
-function startRace() {
-    let form = new FormData($<HTMLFormElement>('#race-options'));
-    let options: RaceOptions = {
-        target: form.get('target') as Target,
-        points: Number(form.get('points')),
-        population: Number(form.get('population'))
-    };
-    stopRace('Warming up…');
-    target = options.target;
-    let progress = $<HTMLProgressElement>('#race-progress');
+const progress = $<HTMLProgressElement>('#race-progress');
+
+/** Back to the start, with the selected curve. */
+function resetRace() {
+    stopRace();
+    target = $<HTMLSelectElement>('[name=target]').value as Target;
     progress.value = 0;
     for (let lane of lanes) {
         lane.state = undefined;
@@ -129,6 +125,18 @@ function startRace() {
         lane.error.textContent = '–';
         draw(lane);
     }
+}
+
+function startRace() {
+    resetRace();
+    $('#race-status').textContent = 'Warming up…';
+    let form = new FormData($<HTMLFormElement>('#race-options'));
+    let options: RaceOptions = {
+        target,
+        points: Number(form.get('points')),
+        population: Number(form.get('population')),
+        order: form.get('order') as RaceOptions['order']
+    };
 
     let worker = racer = new Worker('race.worker.js', {type: 'module'});
     worker.onerror = e => stopRace(`The race failed: ${e.message || 'could not start it'}`);
@@ -138,7 +146,7 @@ function startRace() {
         if ('error' in data)
             return stopRace(`The race failed: ${data.error}`);
         let {update} = data;
-        progress.value = update.time;
+        progress.value = update.progress;
         for (let lane of lanes) {
             lane.state = update.lanes.find(({engine}) => engine === lane.engine);
             lane.missing.hidden = !!lane.state;
@@ -154,8 +162,10 @@ function startRace() {
             stopRace(`Compared to JavaScript, ${others.map(({engine, generation}) =>
                 `${names[engine]} evolved ${(generation / js.generation).toPrecision(2)}x the generations`).join(' and ')}.`);
         } else {
-            if (!update.time)
-                $('#race-status').textContent = 'Racing. Because of the turns this takes longer than 3 seconds.';
+            let status = update.running ? `Running ${names[update.running]}…` : 'Racing…';
+            //Screen readers announce every change
+            if ($('#race-status').textContent !== status)
+                $('#race-status').textContent = status;
             nextFrame();
         }
     };
@@ -166,7 +176,7 @@ $('#race-options').addEventListener('submit', e => {
     e.preventDefault();
     startRace();
 });
-$('#race-options').addEventListener('change', startRace);
+$('#race-options').addEventListener('change', resetRace);
 
 new IntersectionObserver(entries => {
     visible = entries[entries.length - 1].isIntersecting;
@@ -313,8 +323,5 @@ $('#legend').append(...engines.map(engine => create('li', '', key(engine), names
 new ResizeObserver(renderChart).observe($('#chart'));
 showResults(README_RESULTS.rows, `Measured on ${README_RESULTS.machine}`);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawAll);
-
-if (matchMedia('(prefers-reduced-motion: reduce)').matches)
-    drawAll();
-else
-    startRace();
+//Browsers may restore what was selected before
+resetRace();

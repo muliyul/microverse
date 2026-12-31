@@ -24,7 +24,7 @@
         <h2 id="race-title">Fit a formula in 3 seconds</h2>
         <p>The same genetic algorithm looks for a polynomial that follows the dashed curve. All that differs is where
             the fitness is calculated. Each gets 3 seconds of computing, so a faster one evolves more generations.
-            They take turns, which slows WebGPU down a little. The benchmark below is more precise.</p>
+            Taking turns slows WebGPU down a little, run them one after the other for a fairer race.</p>
         <form id="race-options" class="controls">
             <label>Curve
                 <select name="target">
@@ -48,10 +48,16 @@
                     <option value="10000">10,000</option>
                 </select>
             </label>
+            <label>Order
+                <select name="order">
+                    <option value="turns" selected>Taking turns</option>
+                    <option value="sequence">One after the other</option>
+                </select>
+            </label>
             <button>Race</button>
         </form>
         <div id="lanes"></div>
-        <progress id="race-progress" max="3000" value="0" aria-label="Computing time used"></progress>
+        <progress id="race-progress" max="1" value="0" aria-label="Computing time used"></progress>
         <p id="race-status" class="note" role="status"></p>
     </section>
 

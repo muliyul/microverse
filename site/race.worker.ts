@@ -26,7 +26,7 @@ function evolve(population: number[][], fitness: FitnessOptions<number>) {
     }).generator();
 }
 
-async function race({target: name, points, population: size}: RaceOptions, nextFrame: () => Promise<void>) {
+async function race({target: name, points, population: size, order}: RaceOptions, nextFrame: () => Promise<void>) {
     let target = Array.from({length: points}, (_, i): [number, number] => {
         let x = 2 * i / (points - 1) - 1;
         return [x, targets[name](x)];
@@ -54,29 +54,56 @@ async function race({target: name, points, population: size}: RaceOptions, nextF
         lanes.push({generations: evolve(population, options), time: 0, state});
     }
 
-    let update = (time: number) => send({
-        update: {time, lanes: lanes.map(lane => lane.state), done: time >= duration}
+    let update = (progress: number, running?: Engine) => send({
+        update: {progress, running, lanes: lanes.map(lane => lane.state), done: progress === 1}
     });
+    let advance = async (lane: typeof lanes[number]) => {
+        let start = performance.now();
+        let {value} = await lane.generations.next();
+        lane.time += performance.now() - start;
+        let {leader, population: next} = value!;
+        lane.state = {
+            engine: lane.state.engine,
+            generation: lane.state.generation + 1,
+            error: -leader._fitness * Math.sqrt(nGenes / points),
+            leader: [...leader],
+            others: next.slice(-40).map(dna => [...dna])
+        };
+    };
+
     update(0);
-    for (let time = step; time < duration + step; time += step) {
-        await nextFrame();
-        //One at a time, otherwise they would slow each other down. Each runs until it used the time it was given
-        for (let lane of lanes)
-            while (lane.time < time) {
-                let start = performance.now();
-                let {value} = await lane.generations.next();
-                lane.time += performance.now() - start;
-                let {leader, population: next} = value!;
-                lane.state = {
-                    engine: lane.state.engine,
-                    generation: lane.state.generation + 1,
-                    error: -leader._fitness * Math.sqrt(nGenes / points),
-                    leader: [...leader],
-                    others: next.slice(-40).map(dna => [...dna])
-                };
+    if (order === 'turns')
+        for (let time = step; time < duration; time += step) {
+            await nextFrame();
+            //One at a time, otherwise they would slow each other down. Each runs until it used the time it was given
+            for (let lane of lanes)
+                while (lane.time < time)
+                    await advance(lane);
+            update(time / duration);
+        }
+    else
+        for (let [i, lane] of lanes.entries()) {
+            let drawn = false;
+            let shownAt = 0;
+            let frame = nextFrame().then(() => { drawn = true; });
+            while (lane.time < duration) {
+                await advance(lane);
+                //Doesn't stop for each frame, the GPU slows down when it has to wait. A page that is hidden stops it
+                if (!drawn && lane.time - shownAt < 250)
+                    continue;
+                await frame;
+                drawn = false;
+                shownAt = lane.time;
+                update(Math.min((i + lane.time / duration) / lanes.length, .999), lane.state.engine);
+                frame = nextFrame().then(() => { drawn = true; });
             }
-        update(Math.min(time, duration));
-    }
+            await frame;
+            if (i < lanes.length - 1)
+                update((i + 1) / lanes.length, lanes[i + 1].state.engine);
+        }
+    if (order === 'turns')
+        await nextFrame();
+    update(1);
 }
 
 let resume = () => {};
