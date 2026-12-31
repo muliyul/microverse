@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
     <title>microverse benchmarks</title>
-    <meta name="description" content="Genetic algorithms in JavaScript, WebAssembly and WebGPU, racing in your browser">
+    <meta name="description" content="Genetic algorithms in JavaScript, WebAssembly and WebGPU, compared in your browser">
     <link rel="icon" href="logo.png">
     <link rel="stylesheet" href="style.css">
     <script type="module" src="main.js"></script>
@@ -24,7 +24,7 @@
         <h2 id="race-title">Fit a formula in 3 seconds</h2>
         <p>The same genetic algorithm looks for a polynomial that follows the dashed curve. All that differs is where
             the fitness is calculated. Each gets 3 seconds of computing, so a faster one evolves more generations.
-            Taking turns slows WebGPU down a little, run them one after the other for a fairer race.</p>
+            Taking turns slows WebGPU down a little, run them one after the other for a fairer comparison.</p>
         <form id="race-options" class="controls">
             <label>Curve
                 <select name="target">
@@ -54,7 +54,7 @@
                     <option value="sequence">One after the other</option>
                 </select>
             </label>
-            <button>Race</button>
+            <button>Go</button>
         </form>
         <div id="lanes"></div>
         <progress id="race-progress" max="1" value="0" aria-label="Computing time used"></progress>

@@ -240,7 +240,7 @@ A `fitnessBatchFn` can also call WebAssembly, which needs no GPU and has 64 bit 
 ```
 
 #### JavaScript, WebAssembly or the GPU
-[Watch them race, and run the benchmark in your browser](https://muliyul.github.io/microverse/).
+[Watch them fit a formula, and run the benchmark in your browser](https://muliyul.github.io/microverse/).
 
 These are the times to score a population of polynomials with 8 coefficients, and to evolve a whole generation of them (Apple M2 Max, Chrome 159, one CPU thread). The speedups are of whole generations, compared to JavaScript:
 

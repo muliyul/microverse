@@ -139,12 +139,12 @@ function startRace() {
     };
 
     let worker = racer = new Worker('race.worker.js', {type: 'module'});
-    worker.onerror = e => stopRace(`The race failed: ${e.message || 'could not start it'}`);
+    worker.onerror = e => stopRace(`It failed: ${e.message || 'could not start it'}`);
     worker.onmessage = ({data}: MessageEvent<RaceMessage>) => {
         if (worker !== racer)
             return;
         if ('error' in data)
-            return stopRace(`The race failed: ${data.error}`);
+            return stopRace(`It failed: ${data.error}`);
         let {update} = data;
         progress.value = update.progress;
         for (let lane of lanes) {
@@ -162,7 +162,7 @@ function startRace() {
             stopRace(`Compared to JavaScript, ${others.map(({engine, generation}) =>
                 `${names[engine]} evolved ${(generation / js.generation).toPrecision(2)}x the generations`).join(' and ')}.`);
         } else {
-            let status = update.running ? `Running ${names[update.running]}…` : 'Racing…';
+            let status = update.running ? `Running ${names[update.running]}…` : 'Running…';
             //Screen readers announce every change
             if ($('#race-status').textContent !== status)
                 $('#race-status').textContent = status;
