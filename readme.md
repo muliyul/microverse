@@ -191,17 +191,7 @@ See the [formula fitter](example/formula-fitter.gpu.ts) and the [travelling sale
     let device = await adapter.requestDevice();
 ```
 
-It only pays off when there is a lot to score. These are the times to score a population of polynomials with 8 coefficients, and to evolve a whole generation of them (Apple M2 Max, Chrome 159, one CPU thread):
-
-| Points | Population | Fitness CPU | Fitness GPU | Generation CPU | Generation GPU | Generation speedup |
-|-------:|-----------:|------------:|------------:|---------------:|---------------:|-------------------:|
-| 20 | 100 | 0.01 ms | 0.28 ms | 0.06 ms | 0.34 ms | 0.18x |
-| 20 | 10000 | 1.49 ms | 0.90 ms | 7.98 ms | 7.00 ms | 1.1x |
-| 1000 | 100 | 0.65 ms | 1.12 ms | 0.62 ms | 1.16 ms | 0.53x |
-| 1000 | 1000 | 6.66 ms | 1.18 ms | 6.44 ms | 1.70 ms | 3.8x |
-| 1000 | 10000 | 66.13 ms | 2.59 ms | 67.47 ms | 10.30 ms | 6.5x |
-| 10000 | 100 | 6.85 ms | 8.45 ms | 7.04 ms | 8.51 ms | 0.83x |
-| 10000 | 10000 | 685.18 ms | 18.98 ms | 622.19 ms | 25.94 ms | 24x |
+It only pays off when there is a lot to score, see the [comparison](#javascript-webassembly-or-the-gpu).
 
 Shaders calculate with 32 bit floats, so the fitness is slightly different than on the CPU, and the same seed may lead to a different run.
 
@@ -215,7 +205,22 @@ A `fitnessBatchFn` can also call WebAssembly, which needs no GPU and has 64 bit 
     });
 ```
 
-It scores polynomials with 8 coefficients about 4 times faster than JavaScript with 1000 points, and up to 2 times faster with 20 (Apple M2 Max, node 24, one thread). Most of that comes from SIMD, which calculates two points at once. Large populations with a lot to score are still faster on the GPU.
+#### JavaScript, WebAssembly or the GPU
+These are the times to score a population of polynomials with 8 coefficients, and to evolve a whole generation of them (Apple M2 Max, Chrome 159, one CPU thread). The speedups are of whole generations, compared to JavaScript:
+
+| Points | Population | Fitness JS | Fitness WASM | Fitness GPU | Generation JS | Generation WASM | Generation GPU | WASM speedup | GPU speedup |
+|-------:|-----------:|-----------:|-------------:|------------:|--------------:|----------------:|---------------:|-------------:|------------:|
+| 20 | 100 | 0.01 ms | 0.01 ms | 0.28 ms | 0.06 ms | 0.05 ms | 0.34 ms | 1.2x | 0.18x |
+| 20 | 1000 | 0.14 ms | 0.07 ms | 0.34 ms | 0.67 ms | 0.56 ms | 0.93 ms | 1.2x | 0.72x |
+| 20 | 10000 | 1.43 ms | 0.68 ms | 0.88 ms | 7.71 ms | 6.52 ms | 7.05 ms | 1.2x | 1.1x |
+| 1000 | 100 | 0.63 ms | 0.16 ms | 1.12 ms | 0.65 ms | 0.21 ms | 1.16 ms | 3.1x | 0.56x |
+| 1000 | 1000 | 6.29 ms | 1.63 ms | 1.18 ms | 6.67 ms | 2.15 ms | 1.71 ms | 3.1x | 3.9x |
+| 1000 | 10000 | 63.51 ms | 16.67 ms | 2.61 ms | 73.37 ms | 22.86 ms | 8.86 ms | 3.2x | 8.3x |
+| 10000 | 100 | 6.36 ms | 1.64 ms | 8.44 ms | 6.76 ms | 1.70 ms | 8.51 ms | 4.0x | 0.79x |
+| 10000 | 1000 | 64.06 ms | 16.65 ms | 8.67 ms | 65.90 ms | 17.15 ms | 9.60 ms | 3.8x | 6.9x |
+| 10000 | 10000 | 637.85 ms | 167.71 ms | 19.00 ms | 659.64 ms | 173.16 ms | 25.25 ms | 3.8x | 26x |
+
+With a lot of points WebAssembly is about 2 times faster than JavaScript, and SIMD, which calculates two points at once, doubles that. It has no round trip to the GPU, so it is the fastest of the three until there is a lot to score.
 
 #### Factories:
 ```typescript
@@ -256,7 +261,7 @@ Run tests: `npm test`
 
 Run the same tests in Chromium, against the browser build: `npx playwright install chromium` once, then `npm run test:browser`
 
-Compare scoring on the CPU and on the GPU: `npm run benchmark` (uses the installed Chrome, set `BROWSER_CHANNEL` for another one)
+Compare scoring in JavaScript, in WebAssembly and on the GPU: `npm run benchmark` (uses the installed Chrome, set `BROWSER_CHANNEL` for another one)
 
 Type check: `npm run typecheck`
 
