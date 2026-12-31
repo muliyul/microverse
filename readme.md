@@ -175,6 +175,8 @@ Genes and data are copied like [`structuredClone`](https://developer.mozilla.org
 
 Bundlers don't always process a file that is only referred to by a `URL`. If yours doesn't, make it one that browsers can run as is.
 
+In browsers the workers start from a `blob:` URL. If your page has a [content security policy](https://developer.mozilla.org/docs/Web/HTTP/Guides/CSP), it has to allow them with `worker-src blob:`, and `script-src` has to allow the file of the fitness function. For example: `script-src 'self'; worker-src blob:`.
+
 It pays off when the fitness function takes at least about a microsecond, cheaper ones are faster without it. With 8 workers a whole generation was about 2 times faster when scoring a chromosome took 1 microsecond, 3 to 4 times with 6 microseconds, and 4 to 7 times with 60 (Apple M2 Max, node 24). More workers than fast cores may not help.
 
 #### Scoring on the GPU
