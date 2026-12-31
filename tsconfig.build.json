@@ -8,5 +8,5 @@
     "outDir": "dist"
   },
   "include": ["src"],
-  "exclude": ["src/browser.ts"]
+  "exclude": ["src/browser.ts", "src/threads.browser.ts"]
 }

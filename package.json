@@ -16,6 +16,11 @@
       "browser": "./dist/webgpu.mjs",
       "default": "./dist/webgpu.js"
     },
+    "./workers": {
+      "types": "./dist/workers.d.ts",
+      "browser": "./dist/workers.mjs",
+      "default": "./dist/workers.js"
+    },
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
   },

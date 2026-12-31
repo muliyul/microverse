@@ -36,6 +36,23 @@ await build({
     logLevel: 'info'
 });
 
+//Browsers have a different kind of workers
+await build({
+    absWorkingDir: root,
+    entryPoints: ['src/workers.ts'],
+    outfile: 'dist/workers.mjs',
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    platform: 'browser',
+    target: 'es2020',
+    plugins: [{
+        name: 'threads',
+        setup: ({onResolve}) => onResolve({filter: /^\.\/threads$/}, () => ({path: `${root}src/threads.browser.ts`}))
+    }],
+    logLevel: 'info'
+});
+
 //The bundle contains the polyfills, so their licenses have to come with it
 const packages = new Set(Object.keys(metafile.inputs).flatMap(path => path.match(/^node_modules\/(@[^/]+\/)?[^/]+/)?.[0] ?? []));
 const licenses = [...packages].sort().map(path => {
