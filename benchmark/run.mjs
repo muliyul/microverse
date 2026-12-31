@@ -1,4 +1,4 @@
-//Compares scoring on the CPU and on the GPU, in a browser because node has no WebGPU of its own
+//Compares scoring in JavaScript, in WebAssembly and on the GPU, in a browser because node has no WebGPU of its own
 import {build} from 'esbuild';
 import {cpus} from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -42,22 +42,26 @@ try {
     if (gpu.includes('swiftshader'))
         console.log('WARNING: this is a software GPU, the results say nothing about a real one\n');
 
-    console.log('| Points | Population | Fitness CPU | Fitness GPU | Speedup | Generation CPU | Generation GPU | Speedup |');
-    console.log('|-------:|-----------:|------------:|------------:|--------:|---------------:|---------------:|--------:|');
+    console.log('| Points | Population | Fitness JS | Fitness WASM | Fitness GPU | Generation JS | Generation WASM | Generation GPU | WASM speedup | GPU speedup |');
+    console.log('|-------:|-----------:|-----------:|-------------:|------------:|--------------:|----------------:|---------------:|-------------:|------------:|');
     const ms = n => `${n.toFixed(2)} ms`;
-    const speedup = (cpu, gpu) => `${(cpu / gpu).toPrecision(2)}x`;
-    let error = 0;
+    const speedup = (before, after) => `${(before / after).toPrecision(2)}x`;
+    const errors = {wasm: 0, gpu: 0};
     for (const points of [20, 1000, 10000])
         for (const population of [100, 1000, 10000]) {
             const row = await page.evaluate(([p, n]) => benchmark.measure(device, p, n), [points, population]);
-            error = Math.max(error, row.error);
+            for (const name in errors)
+                errors[name] = Math.max(errors[name], row.errors[name]);
+            const {fitness, generation} = row;
             console.log(`| ${[
                 points, population,
-                ms(row.cpu), ms(row.gpu), speedup(row.cpu, row.gpu),
-                ms(row.cpuGeneration), ms(row.gpuGeneration), speedup(row.cpuGeneration, row.gpuGeneration)
+                ms(fitness.js), ms(fitness.wasm), ms(fitness.gpu),
+                ms(generation.js), ms(generation.wasm), ms(generation.gpu),
+                speedup(generation.js, generation.wasm), speedup(generation.js, generation.gpu)
             ].join(' | ')} |`);
         }
-    console.log(`\nLargest relative difference between a fitness on the CPU and on the GPU: ${error.toExponential(1)}`);
+    console.log('\nThe speedups are of whole generations, compared to JavaScript');
+    console.log(`Largest relative difference from a fitness in JavaScript: ${errors.wasm.toExponential(1)} in WebAssembly, ${errors.gpu.toExponential(1)} on the GPU`);
 } finally {
     await browser.close();
 }
