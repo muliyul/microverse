@@ -146,6 +146,39 @@ With [steady-state](http://www.obitko.com/tutorials/genetic-algorithms/selection
 ###### Random
 It is passed to the selector, crossover and mutator, so use it there instead of `Math.random` to make runs reproducible with `mulberry32(seed)`. Not suitable for cryptography.
 
+#### Scoring in workers
+`workerFitness` creates a `fitnessBatchFn` that scores the population in several threads, in node and in browsers. The fitness function has to be the default export of its own file, because threads don't share functions:
+
+```javascript
+    //fitness.js, can import whatever it needs
+    export default (chromosome, {goal}) => -Math.abs(simulate(chromosome) - goal);
+```
+
+```typescript
+    import {Algorithm} from 'microverse';
+    import {workerFitness} from 'microverse/workers';
+
+    let fitnessBatchFn = workerFitness(new URL('./fitness.js', import.meta.url), {data: {goal: 42}});
+    let alg = new Algorithm({
+        //...
+        fitnessBatchFn
+    });
+    await alg.run(100);
+    fitnessBatchFn.terminate();
+```
+
+* url: `URL` (required) - the file of the fitness function, which may be `async`. In CommonJS use `pathToFileURL` of node.
+* workers: `Number` (optional, default: one less than the number of cores) - how many threads to use.
+* data: `Any` (optional) - the second argument of the fitness function. It is copied to each worker once, later changes to it have no effect.
+
+Genes and data are copied like [`structuredClone`](https://developer.mozilla.org/docs/Web/API/structuredClone) does, so they can't have functions. `terminate()` stops the workers. In node this is optional, idle workers don't keep the process running.
+
+Bundlers don't always process a file that is only referred to by a `URL`. If yours doesn't, make it one that browsers can run as is.
+
+In browsers the workers start from a `blob:` URL. If your page has a [content security policy](https://developer.mozilla.org/docs/Web/HTTP/Guides/CSP), it has to allow them with `worker-src blob:`, and `script-src` has to allow the file of the fitness function. For example: `script-src 'self'; worker-src blob:`.
+
+It pays off when the fitness function takes at least about a microsecond, cheaper ones are faster without it. With 8 workers a whole generation was about 2 times faster when scoring a chromosome took 1 microsecond, 3 to 4 times with 6 microseconds, and 4 to 7 times with 60 (Apple M2 Max, node 24). More workers than fast cores may not help.
+
 #### Scoring on the GPU
 `gpuFitness` creates a `fitnessBatchFn` that scores the whole population with WebGPU. You only write the fitness function, in [WGSL](https://www.w3.org/TR/WGSL/):
 
