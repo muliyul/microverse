@@ -240,6 +240,8 @@ A `fitnessBatchFn` can also call WebAssembly, which needs no GPU and has 64 bit 
 ```
 
 #### JavaScript, WebAssembly or the GPU
+[Watch them fit a formula, and run the benchmark in your browser](https://muliyul.github.io/microverse/).
+
 These are the times to score a population of polynomials with 8 coefficients, and to evolve a whole generation of them (Apple M2 Max, Chrome 159, one CPU thread). The speedups are of whole generations, compared to JavaScript:
 
 | Points | Population | Fitness JS | Fitness WASM | Fitness GPU | Generation JS | Generation WASM | Generation GPU | WASM speedup | GPU speedup |
@@ -296,6 +298,8 @@ Run tests: `npm test`
 Run the same tests in Chromium, against the browser build: `npx playwright install chromium` once, then `npm run test:browser`
 
 Compare scoring in JavaScript, in WebAssembly and on the GPU: `npm run benchmark` (uses the installed Chrome, set `BROWSER_CHANNEL` for another one)
+
+Build the [benchmark page](https://muliyul.github.io/microverse/) and serve it on localhost: `npm run site -- --serve`. It is deployed from `master`
 
 Type check: `npm run typecheck`
 

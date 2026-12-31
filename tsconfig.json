@@ -9,6 +9,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "example", "test", "benchmark"],
+  "include": ["src", "example", "test", "benchmark", "site"],
   "exclude": ["example/assembly"]
 }
