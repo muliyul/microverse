@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>microverse benchmarks</title>
+    <meta name="description" content="Genetic algorithms in JavaScript, WebAssembly and WebGPU, racing in your browser">
+    <link rel="icon" href="logo.png">
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="main.js"></script>
+</head>
+<body>
+<header>
+    <img src="logo.png" width="40" height="40" alt="">
+    <h1>microverse benchmarks</h1>
+    <nav>
+        <a href="https://github.com/muliyul/microverse">GitHub</a>
+        <a href="https://www.npmjs.com/package/microverse">npm</a>
+    </nav>
+</header>
+<main>
+    <section id="race" aria-labelledby="race-title">
+        <h2 id="race-title">Fit a formula in 3 seconds</h2>
+        <p>The same genetic algorithm looks for a polynomial that follows the dashed curve. All that differs is where
+            the fitness is calculated. Each gets 3 seconds of computing, so a faster one evolves more generations.
+            They take turns, which slows WebGPU down a little. The benchmark below is more precise.</p>
+        <form id="race-options" class="controls">
+            <label>Curve
+                <select name="target">
+                    <option value="sine">Sine</option>
+                    <option value="bell">Bell</option>
+                    <option value="step">Step</option>
+                    <option value="zigzag" selected>Zigzag</option>
+                </select>
+            </label>
+            <label>Points to fit
+                <select name="points">
+                    <option value="20">20</option>
+                    <option value="1000" selected>1,000</option>
+                    <option value="10000">10,000</option>
+                </select>
+            </label>
+            <label>Population
+                <select name="population">
+                    <option value="100">100</option>
+                    <option value="1000" selected>1,000</option>
+                    <option value="10000">10,000</option>
+                </select>
+            </label>
+            <button>Race</button>
+        </form>
+        <div id="lanes"></div>
+        <progress id="race-progress" max="3000" value="0" aria-label="Computing time used"></progress>
+        <p id="race-status" class="note" role="status"></p>
+    </section>
+
+    <section aria-labelledby="benchmark-title">
+        <h2 id="benchmark-title">Time of a generation</h2>
+        <p>Scoring, selection, crossover and mutation of polynomials with 8 coefficients. Less is better, and each
+            gridline is 10 times slower than the one before it.</p>
+        <div class="controls">
+            <button id="benchmark-run" type="button">Run in this browser</button>
+            <span id="benchmark-status" class="note" role="status"></span>
+        </div>
+        <ul id="legend"></ul>
+        <div id="chart"></div>
+        <div class="table">
+            <table>
+                <caption id="benchmark-source"></caption>
+                <thead>
+                <tr>
+                    <th scope="col">Points</th>
+                    <th scope="col">Population</th>
+                    <th scope="col">JavaScript</th>
+                    <th scope="col">WebAssembly</th>
+                    <th scope="col">WebGPU</th>
+                    <th scope="col">WebAssembly speedup</th>
+                    <th scope="col">WebGPU speedup</th>
+                </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+            </table>
+        </div>
+    </section>
+</main>
+<div id="tooltip" hidden></div>
+</body>
+</html>

@@ -1,0 +1,105 @@
+:root {
+    color-scheme: light dark;
+    --page: #f6f6f5;
+    --surface: #fff;
+    --text: #191919;
+    --muted: #666;
+    --grid: #e4e4e2;
+    --js: #257de0;
+    --wasm: #f47230;
+    --gpu: #00b894;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --page: #111;
+        --surface: #191919;
+        --text: #efefef;
+        --muted: #9c9c9c;
+        --grid: #333;
+        --js: #338ced;
+        --wasm: #e76624;
+        --gpu: #00a888;
+    }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+    margin: 0 auto;
+    max-width: 68rem;
+    padding: 1.5rem 1rem 4rem;
+    background: var(--page);
+    color: var(--text);
+    font: 1rem/1.5 system-ui, sans-serif;
+}
+
+header, nav, .controls, #legend { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; }
+nav { margin-left: auto; }
+a { color: inherit; text-underline-offset: .2em; }
+h1 { margin: 0; font-size: 1.25rem; }
+h2 { margin: 0; font-size: 1.5rem; line-height: 1.2; text-wrap: balance; }
+section { margin-top: 2.5rem; }
+section > p:not(.note) { max-width: 42rem; }
+.note { margin: 0; color: var(--muted); font-size: .875rem; }
+
+.controls { margin: 1rem 0; align-items: end; }
+.controls .note { align-self: center; }
+.controls label { display: grid; gap: .25rem; color: var(--muted); font-size: .875rem; }
+select, button {
+    min-height: 2.5rem;
+    padding: 0 .75rem;
+    border: 1px solid var(--muted);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+}
+button { border-color: var(--text); background: var(--text); color: var(--page); font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--js); outline-offset: 2px; }
+
+#lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
+.lane { margin: 0; padding: 1rem; border-radius: 8px; background: var(--surface); }
+.lane h3 { display: flex; align-items: center; gap: .5rem; margin: 0; font-size: 1rem; }
+.lane canvas { display: block; width: 100%; aspect-ratio: 4 / 3; margin: .75rem 0; }
+.lane dl { display: flex; justify-content: space-between; margin: 0; }
+.lane dt { color: var(--muted); font-size: .875rem; }
+.lane dd { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.2; }
+.lane .missing { margin: .75rem 0 0; color: var(--muted); }
+progress { width: 100%; height: .25rem; margin: 1rem 0 .5rem; accent-color: var(--text); }
+
+.key { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--color); }
+#legend { margin: 0 0 .5rem; padding: 0; list-style: none; font-size: .875rem; }
+#legend li { display: flex; align-items: center; gap: .5rem; }
+
+#chart { padding: 1rem; border-radius: 8px; background: var(--surface); }
+#chart svg { display: block; width: 100%; overflow: visible; }
+#chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#chart .heading { fill: var(--text); font-size: 13px; font-weight: 600; }
+#chart .grid { stroke: var(--grid); }
+#chart .range { stroke: var(--grid); stroke-width: 2; }
+#chart circle { stroke: var(--surface); stroke-width: 2; }
+#chart .row { outline: none; }
+#chart .row rect { fill: transparent; }
+#chart .row:is(:hover, :focus-visible) rect { fill: var(--grid); opacity: .5; }
+
+#tooltip {
+    position: fixed;
+    z-index: 1;
+    padding: .5rem .75rem;
+    border: 1px solid var(--grid);
+    border-radius: 6px;
+    background: var(--surface);
+    font-size: .875rem;
+    pointer-events: none;
+}
+#tooltip div { display: flex; align-items: center; gap: .5rem; }
+#tooltip span:last-child { color: var(--muted); }
+
+.table { margin-top: 1.5rem; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+caption { padding-bottom: .5rem; color: var(--muted); text-align: left; }
+th, td { padding: .5rem; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; }

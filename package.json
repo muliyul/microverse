@@ -37,6 +37,8 @@
     "test:browser": "vitest run --project browser",
     "prebenchmark": "npm run build",
     "benchmark": "node benchmark/run.mjs",
+    "presite": "npm run build",
+    "site": "node site/build.mjs",
     "prepare": "npm run build"
   },
   "keywords": [
