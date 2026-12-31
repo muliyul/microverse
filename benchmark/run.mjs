@@ -22,22 +22,27 @@ const {outputFiles: [{text: script}]} = await build({
 //The headless shell that the tests use can't reach the GPU
 const browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL || 'chrome', args: ['--enable-unsafe-webgpu']});
 try {
-    const page = await browser.newPage();
-    //WebGPU needs a secure context, localhost is one. Nothing is actually served there
-    await page.route('**/*', route => route.fulfill({
-        contentType: 'text/html',
-        body: '<!DOCTYPE html>',
-        //Timers are only precise in isolated pages
-        headers: {'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp'}
-    }));
-    await page.goto('http://localhost/');
-    await page.addScriptTag({content: script});
+    //A new page for each measurement, otherwise what the browser optimized for one of them slows down the next
+    const inNewPage = async (fn, arg) => {
+        const context = await browser.newContext();
+        try {
+            const page = await context.newPage();
+            //WebGPU needs a secure context, localhost is one. Nothing is actually served there
+            await page.route('**/*', route => route.fulfill({
+                contentType: 'text/html',
+                body: '<!DOCTYPE html>',
+                //Timers are only precise in isolated pages
+                headers: {'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp'}
+            }));
+            await page.goto('http://localhost/');
+            await page.addScriptTag({content: script});
+            return await page.evaluate(fn, arg);
+        } finally {
+            await context.close();
+        }
+    };
 
-    const gpu = await page.evaluate(async () => {
-        const {device, name} = await benchmark.getDevice();
-        globalThis.device = device;
-        return name;
-    });
+    const gpu = await inNewPage(async () => (await benchmark.getDevice()).name);
     console.log(`CPU: ${cpus()[0].model}, one thread\nGPU: ${gpu}\nBrowser: ${browser.version()}\n`);
     if (gpu.includes('swiftshader'))
         console.log('WARNING: this is a software GPU, the results say nothing about a real one\n');
@@ -49,7 +54,10 @@ try {
     const errors = {wasm: 0, gpu: 0};
     for (const points of [20, 1000, 10000])
         for (const population of [100, 1000, 10000]) {
-            const row = await page.evaluate(([p, n]) => benchmark.measure(device, p, n), [points, population]);
+            const row = await inNewPage(async ([p, n]) => {
+                const {device} = await benchmark.getDevice();
+                return benchmark.measure(device, p, n);
+            }, [points, population]);
             for (const name in errors)
                 errors[name] = Math.max(errors[name], row.errors[name]);
             const {fitness, generation} = row;
