@@ -205,6 +205,18 @@ It only pays off when there is a lot to score. These are the times to score a po
 
 Shaders calculate with 32 bit floats, so the fitness is slightly different than on the CPU, and the same seed may lead to a different run.
 
+#### Scoring with WebAssembly
+A `fitnessBatchFn` can also call WebAssembly, which needs no GPU and has 64 bit floats. The [formula fitter](example/formula-fitter.wasm.ts) is a complete example, with its fitness function [written in AssemblyScript](example/assembly/formula-fitter.ts):
+
+```typescript
+    let alg = new Algorithm({
+        //...
+        fitnessBatchFn: await wasmFormulaFitness(target)
+    });
+```
+
+It scores polynomials with 8 coefficients about 4 times faster than JavaScript with 1000 points, and up to 2 times faster with 20 (Apple M2 Max, node 24, one thread). Most of that comes from SIMD, which calculates two points at once. Large populations with a lot to score are still faster on the GPU.
+
 #### Factories:
 ```typescript
     import {Operators} from 'microverse';

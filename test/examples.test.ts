@@ -1,5 +1,8 @@
 import {describe, expect, it} from 'vitest';
-import {StringOptimizer, FormulaFitter, GeneticProgramming, TravellingSalesman, evaluate, routeScore, toFormula} from '../example';
+import {
+    StringOptimizer, FormulaFitter, GeneticProgramming, TravellingSalesman,
+    evaluate, formulaScore, routeScore, toFormula, wasmFormulaFitness
+} from '../example';
 import {mulberry32, type EvaluatedChromosome} from '../src';
 
 describe('Examples', function () {
@@ -56,6 +59,40 @@ describe('Examples', function () {
                     .filter(s => s).reverse().join(' + ');
                 console.log(str);
             });
+        });
+    });
+
+    describe('FormulaFitter with WebAssembly', function () {
+        let points = (n: number) => Array.from({length: n}, (_, x): [number, number] => [x, x ** 2 + 3]);
+
+        it('Should agree with JavaScript, whatever the length and the number of points', async function () {
+            let random = mulberry32(1);
+            let population = Array.from({length: 50}, (_, i) => Array.from({length: i % 6}, () => random() * 4 - 2));
+            for (let n of [1, 2, 19, 20]) {
+                let scores = await (await wasmFormulaFitness(points(n)))(population);
+                expect(scores.length).toBe(50);
+                population.forEach((dna, i) => {
+                    if (dna.length)
+                        expect(Math.abs(scores[i] / formulaScore(dna, points(n)) - 1)).toBeLessThan(1e-9);
+                    else
+                        expect(scores[i]).toBe(-Infinity);
+                });
+            }
+        });
+
+        it('Should make room for long chromosomes', async function () {
+            let fitnessBatchFn = await wasmFormulaFitness([[1, 0], [1, 0]]);
+            //More than a page of memory. The points have to survive the growth, so score a short one after it
+            let scores = await fitnessBatchFn([Array(20000).fill(1), [2]]);
+            expect(scores[0]).toBeCloseTo(-Math.sqrt(2 * 20000));
+            expect(scores[1]).toBeCloseTo(-Math.sqrt(8));
+        });
+
+        it('Should converge', async function () {
+            let target = points(20);
+            let fitnessBatchFn = await wasmFormulaFitness(target);
+            let {leaders, solution} = await FormulaFitter(target, mulberry32(1), {fitnessBatchFn}).run(200);
+            expect(solution._fitness).toBeGreaterThan(leaders[1]._fitness!);
         });
     });
 
