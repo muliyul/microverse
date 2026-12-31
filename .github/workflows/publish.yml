@@ -1,6 +1,6 @@
 name: Publish to npm
 
-# Run manually from the Actions tab. Publishes the version in package.json
+# Run manually from the Actions tab. Publishes the version in package.json, then creates a GitHub release for it
 on: workflow_dispatch
 
 permissions:
@@ -14,6 +14,8 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -25,4 +27,21 @@ jobs:
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm test
       - run: npm run test:browser
+      - id: version
+        run: echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
       - run: npm publish
+
+  # A separate job, so that the packages installed above can't write to the repository,
+  # and so that it can run again by itself when it fails
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Also creates the tag. The notes list the merged pull requests, edit them afterwards if needed
+      - run: gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}

@@ -301,4 +301,4 @@ Type check: `npm run typecheck`
 
 Build to `dist`: `npm run build`
 
-Publish to npm: bump the version with `npm version`, merge it to `master`, then run the [Publish to npm](https://github.com/muliyul/microverse/actions/workflows/publish.yml) workflow
+Publish to npm: bump the version with `npm version`, merge it to `master`, then run the [Publish to npm](https://github.com/muliyul/microverse/actions/workflows/publish.yml) workflow. It also creates the GitHub release, with the merged pull requests as its notes
