@@ -1,3 +1,4 @@
+<a href="https://www.npmjs.com/package/microverse"><img src="https://img.shields.io/npm/v/microverse" alt="npm version"></a>
 <a href="https://github.com/muliyul/microverse/actions/workflows/test.yml"><img src="https://github.com/muliyul/microverse/actions/workflows/test.yml/badge.svg?branch=master" alt="Tests"></a>
 <p align="center">
   <img src="logo.png" width="85" height="85"/>
