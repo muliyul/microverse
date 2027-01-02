@@ -23,26 +23,6 @@ Bundlers that support the `browser` field of `package.json` pick the browser bui
 
 The API is the same as in node. The browser build includes a polyfill of node streams, which makes up most of its size (about 38 KB gzipped). It needs no other polyfills. There is no `process.stdout` to pipe to, so use events or `for await` to follow the progress. Long runs with a heavy `fitnessFn` are better off in a web worker.
 
-##### Breaking Changes (v2.0.0):
-* The selector, crossover, mutator and fitnessFn no longer take a `done` callback. Return the result or a promise for it, and throw (or reject) to fail. `random` takes the place of `done` as the second argument: `(chromosome, done, random) => done(null, result)` becomes `(chromosome, random) => result`. Take care with mutators in plain JavaScript: one that still calls `done` without returning anything does not fail, its result is ignored.
-* The built-in selectors and crossovers return promises, and the `Callback` type is gone.
-* `run(n)` runs exactly `n` generations (used to be `n + 2`), and `run(0)` runs none (used to run indefinitely).
-* `run()` rejects on failure even if there is an `error` listener (used to resolve with `true`).
-* bluebird is gone: `run()` and `generator()` use native promises, so bluebird methods like `.tap()` are not available on them, and the global `Promise` is no longer replaced. A failed `run()` that nobody handles (with `catch` or an `error` listener) crashes the process, like any unhandled rejection in node.
-* The stream ends when the run is over, waits for slow readers, and drops generations nobody reads. Attach readers before the first generation completes.
-* Piping to a non-object stream writes lines of JSON.
-* `generator()` is an async generator: use `for await`, or `(await gen.next()).value` (used to be `await gen.next().value`).
-* Calling `run()` while a previous run is still going rejects (used to corrupt both runs).
-* `Algorithm` no longer has undocumented fields such as `_population` and `_best`, use the events and the result of `run()`.
-* The initial population is copied, so the arrays you pass in are never modified or scored.
-* `leaders` and `solution` are copies that keep the fitness each leader had when it led, so they are not the same objects as the leaders in events. A later `NaN` fitness no longer replaces the best solution.
-* An offspring that is one of the parents is copied before it is mutated.
-* `Variable` crossover creates offspring of 1 to `2n - 1` genes (used to be `n` to `2n - 1`, padded with `undefined`).
-* `SinglePoint` and `DoublePoint` only cut where both parents have genes, so offspring of parents with different lengths take the length of one of them.
-
-##### Breaking Changes (v1.1.0):
-* Chromosomes are now instances of `Array`.
-
 ##### Usage (TL;DR):
 
 ```typescript
@@ -281,14 +261,23 @@ With a lot of points WebAssembly is about 2 times faster than JavaScript, and SI
 
 Note: Read more about [crossovers](http://www.obitko.com/tutorials/genetic-algorithms/crossover-mutation.php) and [selectors](http://www.obitko.com/tutorials/genetic-algorithms/selection.php), including [tournament](https://en.wikipedia.org/wiki/Tournament_selection) and [stochastic universal](https://en.wikipedia.org/wiki/Stochastic_universal_sampling) selection.
 
-## TODO
-- [x] Stream / Generator support as population output. 
-- [x] Add more crossover functions (Single Point, Double Point, Arithmetic).
-- [x] Add more selector functions (Roulette Wheel, Rank, Steady-State).
-- [x] Proper object stream output.
-- [x] Add [genetic programming example](example/genetic-programming.ga.ts).
-- [x] Make it available to browsers.
-- [x] Benchmarks.
+
+##### Breaking Changes (v2.0.0):
+* The selector, crossover, mutator and fitnessFn no longer take a `done` callback. Return the result or a promise for it, and throw (or reject) to fail. `random` takes the place of `done` as the second argument: `(chromosome, done, random) => done(null, result)` becomes `(chromosome, random) => result`. Take care with mutators in plain JavaScript: one that still calls `done` without returning anything does not fail, its result is ignored.
+* The built-in selectors and crossovers return promises, and the `Callback` type is gone.
+* `run(n)` runs exactly `n` generations (used to be `n + 2`), and `run(0)` runs none (used to run indefinitely).
+* `run()` rejects on failure even if there is an `error` listener (used to resolve with `true`).
+* bluebird is gone: `run()` and `generator()` use native promises, so bluebird methods like `.tap()` are not available on them, and the global `Promise` is no longer replaced. A failed `run()` that nobody handles (with `catch` or an `error` listener) crashes the process, like any unhandled rejection in node.
+* The stream ends when the run is over, waits for slow readers, and drops generations nobody reads. Attach readers before the first generation completes.
+* Piping to a non-object stream writes lines of JSON.
+* `generator()` is an async generator: use `for await`, or `(await gen.next()).value` (used to be `await gen.next().value`).
+* Calling `run()` while a previous run is still going rejects (used to corrupt both runs).
+* `Algorithm` no longer has undocumented fields such as `_population` and `_best`, use the events and the result of `run()`.
+* The initial population is copied, so the arrays you pass in are never modified or scored.
+* `leaders` and `solution` are copies that keep the fitness each leader had when it led, so they are not the same objects as the leaders in events. A later `NaN` fitness no longer replaces the best solution.
+* An offspring that is one of the parents is copied before it is mutated.
+* `Variable` crossover creates offspring of 1 to `2n - 1` genes (used to be `n` to `2n - 1`, padded with `undefined`).
+* `SinglePoint` and `DoublePoint` only cut where both parents have genes, so offspring of parents with different lengths take the length of one of them.
 
 ## Development
 Install dependencies: `npm i`
